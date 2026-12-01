@@ -107,6 +107,8 @@ global CONF := Map(
     "SwitchAlert",    1,       ; 1 = Desktop-Wechsel durch andere Programme melden (Tab blinkt, Rahmen bleibt)
     "ClaudeCode",     0,       ; 1 = Claude-Code-Funktionen (Chat-Fenster am Projektkuerzel, gleich breit verteilen, /cmd)
     "DockStart",      1,       ; 1 = Leiste dockt links vom Start-Knopf an (zentrierte Taskleiste), mit Trennstrich
+    "ShowFix",        1,       ; 1 = neue Fenster, die Windows nicht ausblendet, einmal hierher und zurueck schieben
+    "ChatStarter",    1,       ; 1 = Strg+Alt+Ziffernblock 0 oeffnet die Chat-Suche (nur mit Claude-App-Funktionen)
     "SnapKeys",       1,       ; 1 = Strg+Alt+Ziffernblock legt das aktive Fenster in einen Bereich (Stufen: [Snap] in settings.ini)
     "SnapDrag",       1,       ; 1 = Fenster mit Strg+Alt ziehen zeigt den Zielbereich und legt es dort ab (Drag'n'Go)
     "CalmSwitch",     0,       ; 1 = Strg+Win+Pfeil wechselt ueber DeskTabs, ohne die Schiebe-Animation von Windows
@@ -399,6 +401,8 @@ InitShowWatch() {
 ShowEventProc(hHook, event, hwnd, idObject, idChild, thread, time) {
     global gShowQueue
     if (idObject != 0 || idChild != 0 || !hwnd || !IsSet(CONF))              ; beim Beenden schon frei
+        return
+    if (!CONF["ShowFix"])                                   ; abschaltbar ([View] ShowFix=0), Gegentest 27.11.
         return
     if (DllCall("GetAncestor", "Ptr", hwnd, "UInt", 2, "Ptr") != hwnd)              ; nur Hauptfenster
         return
@@ -1739,6 +1743,25 @@ global LANG_DE := Map(
     "sc.d.altgrip", "Claude-Chats auf jedem Bildschirm gleich breit verteilen",
     "menu.claudecode", "Claude-App-Funktionen",
     "menu.dockstart", "Links vom Start-Knopf andocken",
+    "menu.chatstarter", "Chat-Suche mit Strg+Alt+Ziffernblock 0",
+    "cs.title", "Claude-Chat öffnen",
+    "cs.hint", "Enter: öffnen     Strg+Enter: als eigenes Fenster     #ordner im Suchfeld: nach Ordner filtern     Klick auf Spaltenkopf: sortieren     Esc: schließen",
+    "cs.col.title", "Chat",
+    "cs.col.time", "Zuletzt",
+    "cs.col.open", "Offen",
+    "cs.col.folder", "Ordner",
+    "cs.folder.all", "Alle Ordner",
+    "cs.folder.none", "Ohne Ordner",
+    "cs.onlyopen", "nur offene",
+    "cs.onlywait", "wartet auf mich",
+    "cs.column", "Spalte {1}",
+    "cs.todo", "Zu tun: {1}",
+    "cs.alldesks", "allen Desktops",
+    "cs.min", "vor {1} Min.",
+    "cs.hour", "vor {1} Std.",
+    "cs.yesterday", "gestern",
+    "cs.notinbar", "Nicht in der Seitenleiste gefunden: in der linken Spalte geöffnet.",
+    "cs.fail", "Nicht in der Seitenleiste dieser Claude-App gefunden.",
     "claude.tip.w", "● wartet auf Dich: {1}",
     "claude.tip.q", "◐ Frage offen: {1}",
     "claude.tip.r", "◌ läuft: {1}",
@@ -2119,6 +2142,25 @@ global LANG_EN := Map(
     "sc.d.altgrip", "distribute the Claude chats evenly on each screen",
     "menu.claudecode", "Claude app features",
     "menu.dockstart", "Dock left of the Start button",
+    "menu.chatstarter", "Chat search with Ctrl+Alt+Numpad 0",
+    "cs.title", "Open Claude chat",
+    "cs.hint", "Enter: open     Ctrl+Enter: as its own window     #folder in the search box: filter by folder     Click a column header: sort     Esc: close",
+    "cs.col.title", "Chat",
+    "cs.col.time", "Last active",
+    "cs.col.open", "Open",
+    "cs.col.folder", "Folder",
+    "cs.folder.all", "All folders",
+    "cs.folder.none", "No folder",
+    "cs.onlyopen", "open only",
+    "cs.onlywait", "waiting for me",
+    "cs.column", "Column {1}",
+    "cs.todo", "To do: {1}",
+    "cs.alldesks", "all desktops",
+    "cs.min", "{1} min ago",
+    "cs.hour", "{1} h ago",
+    "cs.yesterday", "yesterday",
+    "cs.notinbar", "Not found in the sidebar: opened in the left column.",
+    "cs.fail", "Not found in the sidebar of this Claude app.",
     "claude.tip.w", "● waiting for you: {1}",
     "claude.tip.q", "◐ open question: {1}",
     "claude.tip.r", "◌ running: {1}",
@@ -2513,6 +2555,7 @@ Main() {
     InitExplorerWatch()                      ; Explorer neu gestartet: kurz stillhalten, dann neu anmelden und aufbauen
     SetTimer(CleanStaleHooks, 600000)        ; liegengebliebene Hook-Prozesse wegraeumen
     ApplySnapKeys()                          ; Strg+Alt+Ziffernblock: Fensterbereiche (Ersatz fuer WinSplit)
+    ApplyChatStarter()                       ; Strg+Alt+Ziffernblock 0: Claude-Chat suchen und oeffnen
     ClaudeHookLoad()                         ; Stand aus dem Plugin (falls eingerichtet)
     global gHookActive
     if (!gHookActive)
@@ -2553,7 +2596,7 @@ ApplyIniOverrides() {
     v := IniRead(CONF["IniPath"], "View", "HotkeyMod", "")
     if (v != "" && RegExMatch(v, "^[\^+!#]{1,4}$"))
         CONF["HotkeyMod"] := v
-    for key in ["ShowIndex", "ColorCoding", "SnapToTaskbar", "TimeLog", "UpdateCheck", "ShowDividers", "ShowIcons", "Hotkeys", "ActiveBold", "ActiveShadow", "SwitchAlert", "AttentionDot", "DragToTab", "RestoreZOrder", "ClaudeCode", "QuietFlash", "CalmSwitch", "Snow", "DockStart", "SnapKeys", "SnapDrag"] {
+    for key in ["ShowIndex", "ColorCoding", "SnapToTaskbar", "TimeLog", "UpdateCheck", "ShowDividers", "ShowIcons", "Hotkeys", "ActiveBold", "ActiveShadow", "SwitchAlert", "AttentionDot", "DragToTab", "RestoreZOrder", "ClaudeCode", "QuietFlash", "CalmSwitch", "Snow", "DockStart", "SnapKeys", "SnapDrag", "ChatStarter", "ShowFix"] {
         v := IniRead(CONF["IniPath"], "View", key, "")
         if (v = "0" || v = "1" || (key = "Snow" && v = "2"))
             CONF[key] := Integer(v)
@@ -2584,6 +2627,8 @@ SetView(key, val) {
         ApplyCalmSwitch()
     if (key = "SnapKeys")
         ApplySnapKeys()
+    if (key = "ChatStarter" || key = "ClaudeCode")
+        ApplyChatStarter()
     if (key = "ClaudeCode") {
         global gClaudeStat := Map()                 ; aus: Punkte weg, der Hilfsprozess beendet sich selbst
         if (val && !gHookActive)
@@ -4087,6 +4132,11 @@ FillSettingsMenu(m) {
     xm.Add(T("menu.claudecode"), ToggleView.Bind("ClaudeCode"))
     if (CONF["ClaudeCode"])
         xm.Check(T("menu.claudecode"))
+    xm.Add(T("menu.chatstarter"), ToggleView.Bind("ChatStarter"))
+    if (CONF["ChatStarter"])
+        xm.Check(T("menu.chatstarter"))
+    if (!CONF["ClaudeCode"])
+        xm.Disable(T("menu.chatstarter"))
     xm.Add(T("menu.dockstart"), ToggleView.Bind("DockStart"))
     if (CONF["DockStart"])
         xm.Check(T("menu.dockstart"))
@@ -5639,7 +5689,7 @@ IconStats(path) {
     static cache := Map()
     if (cache.Has(path))
         return cache[path]
-    res := Map("mean", -1, "transp", 0)
+    res := Map("mean", -1, "transp", 0, "detail", 0)
     cache[path] := res
     GdipStart()
     img := 0
@@ -5657,7 +5707,7 @@ IconStats(path) {
     }
     stride := NumGet(bd, 8, "Int"), scan := NumGet(bd, 16, "Ptr")
     step := Max(1, w // 48)
-    n := 0, clear := 0, sr := 0, sg := 0, sb := 0, sw := 0
+    n := 0, clear := 0, sr := 0, sg := 0, sb := 0, sw := 0, pxs := []
     y := 0
     while (y < h) {
         x := 0
@@ -5668,7 +5718,7 @@ IconStats(path) {
             if (a < 60)
                 clear += 1
             else {
-                wt := a / 255
+                wt := a / 255, pxs.Push(p)
                 sr += ((p >> 16) & 0xFF) * wt, sg += ((p >> 8) & 0xFF) * wt, sb += (p & 0xFF) * wt, sw += wt
             }
             x += step
@@ -5677,8 +5727,14 @@ IconStats(path) {
     }
     DllCall("gdiplus\GdipBitmapUnlockBits", "Ptr", img, "Ptr", bd)
     DllCall("gdiplus\GdipDisposeImage", "Ptr", img)
-    if (sw > 0)
-        res["mean"] := (Round(sr / sw) << 16) | (Round(sg / sw) << 8) | Round(sb / sw)
+    if (sw > 0) {
+        mr := sr / sw, mg := sg / sw, mb := sb / sw, far := 0
+        res["mean"] := (Round(mr) << 16) | (Round(mg) << 8) | Round(mb)
+        for p in pxs                                     ; weit weg vom Mittel: Zeichnung im Logo
+            if (Abs(((p >> 16) & 0xFF) - mr) + Abs(((p >> 8) & 0xFF) - mg) + Abs((p & 0xFF) - mb) > 150)
+                far += 1
+        res["detail"] := far / pxs.Length
+    }
     res["transp"] := n ? clear / n : 0
     return res
 }
@@ -6031,10 +6087,14 @@ RenderBar(force := false) {
                 ; auf kraeftiger Fuellung: Logo mit zu wenig Kontrast umfaerben, damit es sichtbar bleibt
                 st := (img && active && solid) ? IconStats(item["icon"]) : 0
                 low := (img && st && st["mean"] >= 0 && ContrastRatio(st["mean"], solidBg) < 2.0)
-                if (low && st["transp"] >= 0.15)
-                    DrawImageTinted(g, img, tx0, iy, iw, tx)          ; freigestelltes Logo: weisse Silhouette
-                else if (low && RelLum(st["mean"]) < RelLum(solidBg))   ; nur dunkle Kachel auf hellerer Fuellung
-                    DrawImageTinted(g, img, tx0, iy, iw, -1)          ; Logo mit eigener Kachel auf dunkler Fuellung: hell/dunkel umgekehrt
+                if (low && (st["transp"] < 0.15 || st["detail"] >= 0.12)) {   ; auch Kachel-Logos (kapierbar): Umkehren sah schlecht aus
+                    ; Logo mit Innenzeichnung (Tragemami, 28.11.): als Silhouette nur ein Klecks -
+                    ; stattdessen unveraendert auf ein helles Plaettchen
+                    FillRoundRect(g, tx0 - 1, iy - 1, iw + 2, iw + 2, Max(2, iw // 4), ARGB(0xFFFFFF, 235))
+                    DllCall("gdiplus\GdipDrawImageRectI", "Ptr", g, "Ptr", img, "Int", tx0 + 1
+                        , "Int", iy + 1, "Int", iw - 2, "Int", iw - 2)
+                } else if (low)
+                    DrawImageTinted(g, img, tx0, iy, iw, tx)          ; schlichtes freigestelltes Logo: weisse Silhouette
                 else if (img)
                     DllCall("gdiplus\GdipDrawImageRectI", "Ptr", g, "Ptr", img, "Int", tx0
                         , "Int", iy, "Int", iw, "Int", iw)
@@ -8356,7 +8416,8 @@ ClaudeSidePane(h) {
             v := Buffer(24, 0), NumPut("UShort", 3, v, 0), NumPut("Int", 50030, v, 8)   ; VT_I4, Document
             ComCall(23, uia, "Int", 30003, "Ptr", v, "Ptr*", &cond)                      ; CreatePropertyCondition(ControlType)
         }
-        el := 0, arr := 0, n := 0, big := 0
+        el := 0, arr := 0, n := 0, big := 0, wh := 0
+        WinGetPos(, , , &wh, "ahk_id " h)
         ComCall(6, uia, "Ptr", h, "Ptr*", &el)                                          ; ElementFromHandle
         ComCall(6, el, "Int", 4, "Ptr", cond, "Ptr*", &arr)                             ; FindAll(Descendants)
         ComCall(3, arr, "Int*", &n)
@@ -8364,7 +8425,9 @@ ClaudeSidePane(h) {
             dE := 0, rc := Buffer(16, 0)
             ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &dE)
             ComCall(43, dE, "Ptr", rc)                                                  ; CurrentBoundingRectangle
-            if (NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int") >= 300 && NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int") >= 300)
+            ; nur fast fensterhohe Inhalte: eingebettete Widgets im Chatverlauf (Visualisierung, 706x346)
+            ; zaehlten sonst als Seitenbrowser, der Chat bekam doppelte Breite (Hain 01, 01.12.)
+            if (NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int") >= 300 && NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int") >= Max(300, wh * 0.6))
                 big++
             ObjRelease(dE)
         }
@@ -8473,18 +8536,38 @@ ClaudeGather(num, *) {
 ; wieder zuerst auf dem Hauptbildschirm. Rueckgabe: Bericht fuer die Schnittstelle
 ClaudeSpread(num, *) {
     desk := GetDesktopNameRaw(num), tag := ClaudeTag(desk, num)
+    ; Ist beim Ausloesen ein Claude-Hauptfenster vorne (Henning 28.11., Projekt im Hauptfenster von B):
+    ; es bleibt maximiert auf seinem Bildschirm, die Chats verteilen sich auf die anderen Bildschirme.
+    keep := 0
+    try {
+        a := WinExist("A")
+        if (a && ClaudeIsMain(a) && !DllCall("IsIconic", "Ptr", a) && MonitorGetCount() > 1
+            && (PinState(a) || VD("GetWindowDesktopNumber", "Ptr", a, "Int") = num))
+            keep := a
+    }
     wins := ClaudeDeskChats(num, &panes, &mains)                ; alle Chats des Desktops, Projekt zuerst
+    if (keep) {
+        rest := []
+        for h in mains
+            if (h != keep)
+                rest.Push(h)
+        mains := rest
+        if (!DllCall("IsZoomed", "Ptr", keep))
+            DllCall("ShowWindow", "Ptr", keep, "Int", 3)                                ; SW_MAXIMIZE, wo es ist
+    }
     ClaudeMainsFront(mains, num)
     if (!wins.Length) {
         ClaudePanesBack(panes)
         ToastShow(num, T("claude.none", tag), 0xE8A9)
         return "error: no Claude windows with [" tag "] on desktop " (num + 1)
     }
-    order := SpreadWins(wins, &mc, tag, panes, num)
+    order := SpreadWins(wins, &mc, tag, panes, num, keep)
     if (num = GetCurrentDesktop()) {
         SetWinDelay(-1)
         for h in order
             try WinActivate("ahk_id " h)
+        if (keep)
+            try WinActivate("ahk_id " keep)                     ; das Hauptfenster bleibt das aktive
     }
     ToastShow(num, T("claude.spread", wins.Length, tag, mc), 0xECA5)
     rep := "ok: " wins.Length " windows [" tag "] spread over " mc " screen(s)`n"
@@ -8525,7 +8608,7 @@ ClaudeRecloak(d, lists*) {
     }
     }
 }
-SpreadWins(wins, &mc := 0, tag := "", panes := 0, num := -1) {
+SpreadWins(wins, &mc := 0, tag := "", panes := 0, num := -1, keep := 0) {
     items := []
     for h in wins {
         ti := ""
@@ -8551,6 +8634,14 @@ SpreadWins(wins, &mc := 0, tag := "", panes := 0, num := -1) {
             if (DllCall("IsIconic", "Ptr", it.h) || DllCall("IsZoomed", "Ptr", it.h))
                 DllCall("ShowWindow", "Ptr", it.h, "Int", 4)       ; SW_SHOWNOACTIVATE: erst normal
         mons := SpreadMonitors()                                ; das maximierte Hauptfenster bleibt dahinter
+        if (keep && mons.Length > 1) {                          ; Bildschirm des vorne gehaltenen Hauptfensters frei
+            hk := DllCall("MonitorFromWindow", "Ptr", keep, "UInt", 2, "Ptr"), free := []
+            for mo in mons
+                if (mo.hm != hk)
+                    free.Push(mo)
+            if (free.Length)
+                mons := free
+        }
         ; Chats mit offenem Seitenbrowser bekommen je einen seitlichen Bildschirm fuer sich allein,
         ; links zuerst (von innen nach aussen), dann rechts; der Hauptbildschirm bleibt den anderen
         solo := [], rest := []
@@ -8745,6 +8836,659 @@ ApplySnapKeys() {
     try Hotkey("^!PgDn", SnapMinimize, st)
     try Hotkey("^!PgUp", SnapRestore, st)
 }
+; ---------------------------------------------------------------------------------------------
+; Chat-Starter (Henning 27.11.): Strg+Alt+Ziffernblock 0 oeffnet eine Suche ueber die Claude-Code-Chats
+; (neueste Aktivitaet zuerst, ohne Archivierte und Laeufe geplanter Aufgaben). Enter oeffnet den
+; Chat ueber den Link claude://; ist er geschlossen, landet er in der linken Spalte des Hauptfensters.
+; Strg+Enter oeffnet ihn als eigenes Fenster ueber das Menue der Seitenleiste ("Oeffnen in" >
+; "Neues Fenster", per UI Automation, ohne Maus), so wird kein Chat aus der Spalte verdraengt.
+; Der Link startet immer die Standard-Instanz; Chats weiterer Instanzen gehen nur ueber das Menue.
+; ---------------------------------------------------------------------------------------------
+ApplyChatStarter() {
+    st := (CONF["ChatStarter"] && CONF["ClaudeCode"]) ? "On" : "Off"
+    try Hotkey("^!Numpad0", ChatStarter, st)
+    try Hotkey("^!NumpadIns", ChatStarter, st)                  ; Num-Taste aus
+}
+; Alle offenen Chats aller Instanzen, neueste zuerst. Die Sitzungsdateien sind gross (bis ueber 1 MB):
+; nur Anfang (Titel, Zeit, Archiv) und Ende (geplante Aufgabe, Kurzfassung) lesen, je Datei nur nach
+; Aenderung. Ordner, Spalten im Hauptfenster und Sterne kommen aus der Einstellungsdatei der App.
+ChatList() {
+    static cache := Map()
+    recs := [], keys := ""
+    for dir in ClaudeSessionDirs() {
+        inst := ChatInstOf(dir), meta := ChatAppMeta(inst)
+        Loop Files dir "\local_*.json", "R" {
+            path := A_LoopFileFullPath, m := A_LoopFileTimeModified
+            if (!cache.Has(path) || cache[path].m != m) {
+                head := "", tail := ""
+                try {
+                    fo := FileOpen(path, "r", "UTF-8")
+                    head := fo.Read(4000)
+                    if (fo.Length > 60000)
+                        fo.Pos := fo.Length - 60000
+                    tail := fo.Read(), fo.Close()
+                }
+                ; halbe Ersatzzeichenpaare (Emoji am Schnitt) machen PCRE ungueltig (Fehler -10)
+                if (head != "" && (o := NumGet(StrPtr(head), (StrLen(head) - 1) * 2, "UShort")) >= 0xD800 && o <= 0xDBFF)
+                    head := SubStr(head, 1, -1)
+                r := {sid: "", cli: "", title: "", t: 0, inst: inst, hide: true, sum: "", act: ""
+                    , grp: "", col: 0, star: false, st: ""}
+                if (RegExMatch(head, '"sessionId"\s*:\s*"(local_[^"]+)"', &a))
+                    r.sid := a[1]
+                if (RegExMatch(head, '"cliSessionId"\s*:\s*"([^"]+)"', &a))
+                    r.cli := a[1]
+                if (RegExMatch(head, '"title"\s*:\s*"((?:[^"\\]++|\\.)*+)"', &b))
+                    r.title := JsonUnescape(b[1])
+                if (RegExMatch(head, '"lastActivityAt"\s*:\s*(\d+)', &c))
+                    r.t := Integer(c[1])
+                ; Das Ende beginnt mitten in der Datei, evtl. mitten in einem Zeichen: dort nie PCRE ueber
+                ; den ganzen Rest (Fehler -10), nur ueber Ausschnitte ab einem gefundenen Schluessel.
+                sched := (q := InStr(tail, '"scheduledTaskId"')) && RegExMatch(SubStr(tail, q, 80), '^"scheduledTaskId"\s*:\s*"[^"]+"')
+                if (q := InStr(tail, '"postTurnSummary"')) {
+                    seg := SubStr(tail, q, 4000)
+                    if (RegExMatch(seg, '"status_detail"\s*:\s*"((?:[^"\\]++|\\.)*+)"', &d))
+                        r.sum := JsonUnescape(d[1])
+                    if (RegExMatch(seg, '"needs_action"\s*:\s*"((?:[^"\\]++|\\.)*+)"', &d))
+                        r.act := JsonUnescape(d[1])
+                }
+                r.hide := (r.sid = "" || r.title = "" || RegExMatch(head, '"isArchived"\s*:\s*true') || sched)
+                cache[path] := {m: m, r: r}
+            }
+            r := cache[path].r
+            if (r.hide)
+                continue
+            r.grp := meta.grp.Has(r.sid) && meta.names.Has(meta.grp[r.sid]) ? meta.names[meta.grp[r.sid]] : ""
+            r.col := meta.cols.Has(r.sid) ? meta.cols[r.sid] : 0
+            r.star := meta.star.Has(r.sid)
+            recs.Push(r)
+            keys .= Format("{:016}", r.t) "`t" recs.Length "`n"
+        }
+    }
+    out := []
+    for line in StrSplit(Sort(RTrim(keys, "`n"), "R"), "`n")
+        if (line != "")
+            out.Push(recs[Integer(StrSplit(line, "`t")[2])])
+    return out
+}
+ChatAgo(ms) {
+    if (!ms)
+        return ""
+    sec := (DateDiff(A_NowUTC, "19700101000000", "Seconds") * 1000 - ms) // 1000
+    if (sec < 3600)
+        return T("cs.min", Max(1, sec // 60))
+    if (sec < 86400)
+        return T("cs.hour", sec // 3600)
+    lt := DateAdd("19700101000000", ms // 1000, "Seconds")
+    lt := DateAdd(lt, DateDiff(A_Now, A_NowUTC, "Minutes"), "Minutes")       ; UTC -> Ortszeit (nicht "t": kollidiert mit T())
+    if (SubStr(lt, 1, 8) = FormatTime(DateAdd(A_Now, -1, "Days"), "yyyyMMdd"))
+        return T("cs.yesterday") ", " FormatTime(lt, "HH:mm")
+    return FormatTime(lt, "dd.MM.yy")
+}
+ChatStarter(*) {
+    global gCS
+    if (IsSet(gCS) && IsObject(gCS) && gCS.g) {
+        try WinActivate("ahk_id " gCS.g.Hwnd)
+        return
+    }
+    all := ChatList(), folders := [], seenF := Map()
+    for r in all
+        r.st := ChatState(r.cli)
+    for dir in ClaudeSessionDirs() {                            ; Ordner in der Reihenfolge der Seitenleiste
+        meta := ChatAppMeta(ChatInstOf(dir))
+        for id in meta.order
+            if (!seenF.Has(nm := meta.names[id]))
+                folders.Push(nm), seenF[nm] := true
+    }
+    choices := [T("cs.folder.all")]
+    for nm in folders
+        choices.Push(nm)
+    choices.Push(T("cs.folder.none"))
+    g := Gui("+AlwaysOnTop -MinimizeBox +Resize +MinSize560x320", T("cs.title"))
+    g.SetFont("s10", "Segoe UI")
+    g.MarginX := 12, g.MarginY := 10
+    ed := g.Add("Edit", "w820")
+    dd := g.Add("DropDownList", "w260 r20 Choose1", choices)
+    cbO := g.Add("CheckBox", "x+18 yp+4", T("cs.onlyopen"))
+    cbW := g.Add("CheckBox", "x+18 yp", T("cs.onlywait"))
+    lv := g.Add("ListView", "xm w820 r16 -Multi NoSort +LV0x10000"                          ; LVS_EX_DOUBLEBUFFER
+        , [T("cs.col.title"), "", T("cs.col.folder"), T("cs.col.open"), T("cs.col.time")])
+    g.SetFont("s9 c404040")
+    sm := g.Add("Text", "xm w820 r1 -Wrap", "")
+    g.SetFont("s9 c808080")
+    hn := g.Add("Text", "xm w820", T("cs.hint"))
+    gCS := {g: g, ed: ed, dd: dd, cbO: cbO, cbW: cbW, lv: lv, sm: sm, hn: hn, all: all, shown: []
+        , open: ChatOpenMap(), folders: folders, sortCol: 0, sortDesc: true}
+    lv.SetImageList(ChatIconList(), 1)
+    lv.OnNotify(-12, ChatStarterDraw)                           ; NM_CUSTOMDRAW: Farben je Instanz und Status
+    co := Buffer(20)
+    for i, v in [1, 0, 2, 3, 4]                                 ; Status-Punkt vor dem Titel anzeigen
+        NumPut("Int", v, co, (i - 1) * 4)
+    SendMessage(0x103A, 5, co.Ptr, lv.Hwnd)                          ; LVM_SETCOLUMNORDERARRAY
+    ed.OnEvent("Change", (*) => ChatStarterFill())
+    dd.OnEvent("Change", (*) => ChatStarterFill())
+    cbO.OnEvent("Click", (*) => ChatStarterFill())
+    cbW.OnEvent("Click", (*) => ChatStarterFill())
+    lv.OnEvent("DoubleClick", (*) => ChatStarterGo(GetKeyState("Ctrl")))
+    lv.OnEvent("ColClick", ChatStarterSort)
+    lv.OnEvent("ItemFocus", (*) => ChatStarterSum())
+    g.OnEvent("Size", ChatStarterLayout)
+    g.OnEvent("Close", (*) => ChatStarterClose())
+    g.OnEvent("Escape", (*) => ChatStarterClose())
+    ChatStarterFill()
+    g.Show("Hide AutoSize Center")
+    pos := ""
+    try pos := IniRead(CONF["IniPath"], "ChatStarter", "Pos", "")
+    if (RegExMatch(pos, "^(-?\d+),(-?\d+),(\d+),(\d+)$", &m)
+        && DllCall("MonitorFromPoint", "Int64", ((Integer(m[2]) + 20) << 32) | ((Integer(m[1]) + Integer(m[3]) // 2) & 0xFFFFFFFF), "UInt", 0, "Ptr"))
+        WinMove(Integer(m[1]), Integer(m[2]), Integer(m[3]), Integer(m[4]), g.Hwnd)    ; gemerkte Lage, wenn sichtbar
+    g.Show()
+    ed.Focus()
+    static keysOn := false
+    if (!keysOn) {
+        keysOn := true
+        HotIf((*) => ChatStarterActive())
+        for k in ["Enter", "NumpadEnter"] {
+            Hotkey(k, (*) => ChatStarterGo(false))
+            Hotkey("^" k, (*) => ChatStarterGo(true))
+        }
+        Hotkey("Up", (*) => ChatStarterStep(-1))
+        Hotkey("Down", (*) => ChatStarterStep(1))
+        Hotkey("PgUp", (*) => ChatStarterStep(-10))
+        Hotkey("PgDn", (*) => ChatStarterStep(10))
+        HotIf()
+        OnMessage(0x6, ChatStarterActivate)                     ; WM_ACTIVATE: Klick daneben schliesst
+    }
+}
+ChatStarterActive() {
+    global gCS
+    return IsSet(gCS) && IsObject(gCS) && gCS.g && WinActive("ahk_id " gCS.g.Hwnd)
+}
+ChatStarterActivate(wp, lp, msg, hwnd) {
+    global gCS
+    if (IsSet(gCS) && IsObject(gCS) && gCS.g && hwnd = gCS.g.Hwnd && !(wp & 0xFFFF))
+        SetTimer(ChatStarterClose, -1)
+}
+ChatStarterClose(*) {
+    global gCS
+    if (IsSet(gCS) && IsObject(gCS) && gCS.g) {
+        g := gCS.g, gCS.g := 0
+        try {                                                   ; Lage und Groesse fuer das naechste Mal
+            if (!DllCall("IsIconic", "Ptr", g.Hwnd) && !DllCall("IsZoomed", "Ptr", g.Hwnd)) {
+                WinGetPos(&x, &y, &w, &h, g.Hwnd)
+                IniWrite(x "," y "," w "," h, CONF["IniPath"], "ChatStarter", "Pos")
+            }
+        }
+        try g.Destroy()
+    }
+}
+ChatStarterFill() {
+    global gCS
+    words := StrSplit(Trim(gCS.ed.Value), " ", " `t")
+    fsel := gCS.dd.Value, nf := gCS.folders.Length
+    fname := (fsel > 1 && fsel <= nf + 1) ? gCS.folders[fsel - 1] : ""
+    none := (fsel = nf + 2)
+    list := []
+    for r in gCS.all {
+        ok := true
+        for w in words {
+            if (w = "")
+                continue
+            if (SubStr(w, 1, 1) = "#")                          ; #ordner: nach Ordner filtern
+                ok := StrLen(w) = 1 || InStr(r.grp, SubStr(w, 2))
+            else
+                ok := InStr(r.title, w)
+            if (!ok)
+                break
+        }
+        if (ok && ((fname != "" && r.grp != fname) || (none && r.grp != "")))
+            ok := false
+        if (ok && gCS.cbO.Value && !(r.col || gCS.open.Has(r.inst "|" r.title)))
+            ok := false
+        if (ok && gCS.cbW.Value && !(r.st = "w" || r.st = "q"))
+            ok := false
+        if (ok)
+            list.Push(r)
+    }
+    if (gCS.sortCol) {                                          ; Klick auf einen Spaltenkopf
+        keys := ""
+        for i, r in list
+            keys .= ChatSortKey(r, gCS.sortCol) "`t" i "`n"
+        sorted := []
+        for line in StrSplit(Sort(RTrim(keys, "`n"), gCS.sortDesc ? "R" : ""), "`n")
+            if (line != "")
+                sorted.Push(list[Integer(SubStr(line, InStr(line, "`t", , -1) + 1))])
+        list := sorted
+    }
+    gCS.shown := [], lv := gCS.lv
+    lv.Opt("-Redraw"), lv.Delete()
+    for r in list {
+        gCS.shown.Push(r)
+        name := r.title, ico := 1                               ; Symbol 1: leer
+        if (Ord(name) >= 0x2000 && (sp := InStr(name, " ")))   ; fuehrendes Emoji als farbiges Symbol
+            ico := ChatEmojiIcon(SubStr(name, 1, sp - 1)), name := LTrim(SubStr(name, sp + 1))
+        if (r.star)
+            name := "★ " name
+        dk := gCS.open.Has(r.inst "|" r.title) ? "● " gCS.open[r.inst "|" r.title] : (r.col ? T("cs.column", r.col) : "")
+        lv.Add((gCS.shown.Length = 1 ? "Select Focus " : "") "Icon" ico, name
+            , (r.st = "w" || r.st = "q" || r.st = "r") ? "●" : "", r.grp, dk, ChatAgo(r.t))
+        if (gCS.shown.Length >= 400)
+            break
+    }
+    lv.Opt("+Redraw")
+    ChatStarterSum()
+}
+; Offene Chat-Fenster: "Instanz|Titel" -> Desktop (Name, sonst Nummer). Chats in den Spalten des
+; Hauptfensters sind von aussen nicht zu erkennen (das Fenster heisst nur "Claude").
+ChatOpenMap() {
+    out := Map(), dhw := A_DetectHiddenWindows
+    DetectHiddenWindows(true)                                   ; Fenster auf anderen Desktops
+    try for h in WinGetList("ahk_exe claude.exe") {
+        ti := WinGetTitle("ahk_id " h)
+        if (ti = "" || ti == "Claude" || !(WinGetStyle("ahk_id " h) & 0x10000000))
+            continue
+        if (PinState(h))
+            dk := T("cs.alldesks")
+        else {
+            n := VD("GetWindowDesktopNumber", "Ptr", h, "Int")
+            if (n < 0)
+                continue
+            dk := GetDesktopNameRaw(n)
+            dk := (n + 1) (dk != "" ? " · " dk : "")
+        }
+        out[ClaudeInstance(h) "|" ti] := dk
+    }
+    DetectHiddenWindows(dhw)
+    return out
+}
+ChatStarterDraw(ctl, lp) {
+    global gCS
+    stage := NumGet(lp, 24, "UInt")
+    if (stage = 1 || stage = 0x10001)                           ; CDDS_PREPAINT, CDDS_ITEMPREPAINT
+        return 0x20                                             ; CDRF_NOTIFYITEMDRAW / NOTIFYSUBITEMDRAW
+    if (stage = 0x30001) {                                      ; CDDS_ITEMPREPAINT | CDDS_SUBITEM
+        i := NumGet(lp, 56, "UPtr") + 1, sub := NumGet(lp, 88, "Int")
+        if (IsSet(gCS) && IsObject(gCS) && i <= gCS.shown.Length) {
+            r := gCS.shown[i]
+            if (sub = 0)                                        ; Titel: A Claude-Orange, B Blau (BGR)
+                c := r.inst = "" ? 0x3D62C8 : 0xC86A2C
+            else if (sub = 1)                                   ; Status wie die Punkte der Leiste
+                c := r.st = "w" ? 0x2B2BE0 : r.st = "q" ? 0x1E6AF0 : 0xA0A0A0
+            else
+                c := 0x505050
+            NumPut("UInt", c, lp, 80)
+        }
+    }
+    return 0
+}
+; Profilordner einer Instanz zu ihrem Sitzungsordner ("" = Standardprofil)
+ChatInstOf(dir) => (dir = EnvGet("APPDATA") "\Claude\claude-code-sessions") ? "" : SubStr(dir, 1, -StrLen("\claude-code-sessions"))
+; Aus der Einstellungsdatei der App: Ordner der Seitenleiste (Name, Reihenfolge, Zuordnung der Chats),
+; die Chats in den Spalten des Hauptfensters und die angehefteten Chats. Je Datei nur nach Aenderung.
+ChatAppMeta(inst) {
+    static cache := Map()
+    cfg := (inst = "" ? EnvGet("APPDATA") "\Claude" : inst) "\claude_desktop_config.json", mt := ""
+    try mt := FileGetTime(cfg, "M")
+    if (cache.Has(cfg) && cache[cfg].mt = mt)
+        return cache[cfg].v
+    v := {names: Map(), order: [], grp: Map(), cols: Map(), star: Map()}
+    txt := ""
+    try txt := FileRead(cfg, "UTF-8")
+    try {
+        pos := 1
+        while (pos := RegExMatch(txt, '"id"\s*:\s*"(cg-[^"]+)"\s*,\s*"name"\s*:\s*"((?:[^"\\]++|\\.)*+)"', &m, pos)) {
+            if (!v.names.Has(m[1]))
+                v.names[m[1]] := JsonUnescape(m[2]), v.order.Push(m[1])
+            pos += m.Len
+        }
+        pos := 1
+        while (pos := RegExMatch(txt, '"code:(local_[^"]+)"\s*:\s*"(cg-[^"]+)"', &m, pos))
+            v.grp[m[1]] := m[2], pos += m.Len
+        if (q := InStr(txt, '"desktop-frame.paneStore.v1"')) {
+            seg := SubStr(txt, q, 8000)
+            if (RegExMatch(seg, '"lastPrimaryCodeSession"\s*:\s*\{\s*"id"\s*:\s*"(local_[^"]+)"', &m))
+                v.cols[m[1]] := 1
+            pos := 1
+            while (pos := RegExMatch(seg, '"id"\s*:\s*"(local_[^"]+)"\s*\}\s*,\s*"pos"\s*:\s*\{\s*"col"\s*:\s*(\d+)', &m, pos))
+                v.cols[m[1]] := Integer(m[2]) + 1, pos += m.Len
+        }
+        if (q := InStr(txt, '"starred-local-code-sessions"')) {
+            seg := SubStr(txt, q, InStr(txt, "]", , q) - q), pos := 1
+            while (pos := RegExMatch(seg, '"(local_[^"]+)"', &m, pos))
+                v.star[m[1]] := true, pos += m.Len
+        }
+    }
+    cache[cfg] := {mt: mt, v: v}
+    return v
+}
+; Status eines Chats wie an den Tabs: w wartet (Dialog), q Frage offen, r laeuft, sonst ""
+ChatState(cli) {
+    global gHookSess
+    if (cli = "")
+        return ""
+    st := "", tt := ""
+    if (IsSet(gHookSess) && IsObject(gHookSess) && gHookSess.Has(cli))
+        st := gHookSess[cli].st, tt := gHookSess[cli].t
+    else {
+        p := ""
+        try p := StrSplit(FileRead(ClaudeHookDir() "\" cli ".txt", "UTF-8"), "|")
+        if (IsObject(p) && p.Length > 1)
+            st := p[1], tt := p[2]
+    }
+    if (tt = "" || !(st = "w" || st = "q" || st = "r"))
+        return ""
+    age := 0
+    try age := DateDiff(A_Now, SubStr(tt, 1, 14), "Minutes")
+    if ((st = "r" && age > 90) || age > 720)                    ; haengengeblieben (App zu, Absturz)
+        return ""
+    return st
+}
+ChatSortKey(r, col) {
+    tk := Format("{:016}", r.t)
+    switch col {
+        case 1:
+            ti := r.title
+            if (Ord(ti) >= 0x2000 && (sp := InStr(ti, " ")))
+                ti := LTrim(SubStr(ti, sp + 1))
+            return ti " " tk
+        case 2: return (r.st = "w" ? 3 : r.st = "q" ? 2 : r.st = "r" ? 1 : 0) tk
+        case 3: return (r.grp = "" ? "~" : r.grp) " " tk
+        case 4: return (r.col || gCS.open.Has(r.inst "|" r.title) ? 1 : 0) tk
+    }
+    return tk
+}
+ChatStarterSort(lv, col) {
+    global gCS
+    if (gCS.sortCol = col)
+        gCS.sortDesc := !gCS.sortDesc
+    else                                                        ; Status, Offen, Zuletzt: Groesstes zuerst
+        gCS.sortCol := col, gCS.sortDesc := (col = 2 || col = 4 || col = 5)
+    ChatStarterFill()
+}
+; Kurzfassung des letzten Schritts des markierten Chats unten im Fenster
+ChatStarterSum() {
+    global gCS
+    if (!IsSet(gCS) || !IsObject(gCS) || !gCS.g)
+        return
+    row := gCS.lv.GetNext(0, "F")
+    txt := ""
+    if (row && row <= gCS.shown.Length) {
+        r := gCS.shown[row], txt := r.sum
+        if (r.act != "")
+            txt .= (txt != "" ? "   ·   " : "") T("cs.todo", r.act)
+    }
+    gCS.sm.Value := txt
+}
+ChatStarterLayout(g, mm, w, h) {
+    global gCS
+    if (mm = -1 || !IsSet(gCS) || !IsObject(gCS) || !gCS.g)
+        return
+    mx := g.MarginX, my := g.MarginY, iw := w - 2 * mx
+    gCS.ed.Move(, , iw)
+    gCS.lv.GetPos(, &ly)
+    gCS.hn.GetPos(, , , &hh), gCS.sm.GetPos(, , , &sh)
+    hy := h - my - hh, sy := hy - 4 - sh
+    gCS.lv.Move(, , iw, Max(80, sy - 6 - ly))
+    gCS.sm.Move(, sy, iw), gCS.hn.Move(, hy, iw)
+    rc := Buffer(16, 0)
+    DllCall("GetClientRect", "Ptr", gCS.lv.Hwnd, "Ptr", rc)
+    sc := A_ScreenDPI / 96, cw := NumGet(rc, 8, "Int")
+    wS := Round(26 * sc), wF := Round(180 * sc), wO := Round(130 * sc), wT := Round(100 * sc)
+    gCS.lv.ModifyCol(1, Max(Round(150 * sc), cw - wS - wF - wO - wT - 4))
+    gCS.lv.ModifyCol(2, wS), gCS.lv.ModifyCol(3, wF), gCS.lv.ModifyCol(4, wO), gCS.lv.ModifyCol(5, wT)
+}
+; Eine Bildliste fuer alle Aufrufe; Symbol 1 ist leer (Chats ohne Emoji)
+ChatIconList() {
+    static il := 0
+    if (!il) {
+        il := IL_Create(64, 32, false)
+        IL_Add(il, "HICON:" ChatEmojiIcon(""))
+    }
+    return il
+}
+; Emoji farbig als Symbol (DirectWrite ueber Direct2D, GDI zeichnet Emojis nur einfarbig).
+; Rueckgabe: Nummer in ChatIconList() (beim Aufruf mit "" das leere HICON selbst).
+ChatEmojiIcon(emo) {
+    static cache := Map(), d2 := 0, dw := 0, fmt := 0, rt := 0, sz := 0
+    if (emo != "" && cache.Has(emo))
+        return cache[emo]
+    if (!sz)
+        sz := SysGet(49)                                        ; SM_CXSMICON: Groesse der Listensymbole
+    first := false
+    hdc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+    bi := Buffer(40, 0)
+    NumPut("UInt", 40, bi, 0), NumPut("Int", sz, bi, 4), NumPut("Int", -sz, bi, 8)
+    NumPut("UShort", 1, bi, 12), NumPut("UShort", 32, bi, 14)
+    bits := 0
+    hbm := DllCall("CreateDIBSection", "Ptr", hdc, "Ptr", bi, "UInt", 0, "Ptr*", &bits, "Ptr", 0, "UInt", 0, "Ptr")
+    old := DllCall("SelectObject", "Ptr", hdc, "Ptr", hbm, "Ptr")
+    if (emo != "") {
+        try {
+            first := !d2                                        ; das erste Zeichnen bleibt leer: dann zweimal
+            if (!d2) {
+                DllCall("LoadLibrary", "Str", "d2d1.dll", "Ptr")       ; fest laden: DllCall entlaedt sie sonst
+                DllCall("LoadLibrary", "Str", "dwrite.dll", "Ptr")     ; gleich wieder, die Fabriken zeigten ins Leere
+                iid := Buffer(16)
+                DllCall("ole32\IIDFromString", "Str", "{06152247-6f50-465a-9245-118bfd3b6007}", "Ptr", iid)
+                DllCall("d2d1\D2D1CreateFactory", "Int", 0, "Ptr", iid, "Ptr", 0, "Ptr*", &d2, "HRESULT")
+                DllCall("ole32\IIDFromString", "Str", "{b859ee5a-d838-4b5b-a2e8-1adc7d93db48}", "Ptr", iid)
+                DllCall("dwrite\DWriteCreateFactory", "Int", 0, "Ptr", iid, "Ptr*", &dw, "HRESULT")
+                ComCall(15, dw, "Str", "Segoe UI Emoji", "Ptr", 0, "Int", 400, "Int", 0, "Int", 5
+                    , "Float", sz * 0.72, "Str", "de-de", "Ptr*", &fmt)                          ; CreateTextFormat
+                ComCall(3, fmt, "Int", 2), ComCall(4, fmt, "Int", 2)                             ; zentriert
+                pr := Buffer(28, 0)
+                NumPut("UInt", 87, pr, 4), NumPut("UInt", 1, pr, 8)     ; B8G8R8A8, vormultipliziertes Alpha
+                ComCall(16, d2, "Ptr", pr, "Ptr*", &rt)                                         ; CreateDCRenderTarget
+                ComCall(51, rt, "Float", 96.0, "Float", 96.0)                                   ; SetDpi: 1 DIP = 1 Pixel
+            }
+            Loop (first ? 2 : 1) {
+            rc := Buffer(16, 0), NumPut("Int", sz, rc, 8), NumPut("Int", sz, rc, 12)
+            ComCall(57, rt, "Ptr", hdc, "Ptr", rc)                                              ; BindDC
+            col := Buffer(16, 0), NumPut("Float", 1.0, col, 12)                                 ; Schwarz
+            br := 0
+            ComCall(8, rt, "Ptr", col, "Ptr", 0, "Ptr*", &br)                                   ; CreateSolidColorBrush
+            ComCall(48, rt)                                                                     ; BeginDraw
+            ComCall(47, rt, "Ptr", Buffer(16, 0))                                               ; Clear: durchsichtig
+            lr := Buffer(16, 0), NumPut("Float", sz, lr, 8), NumPut("Float", sz, lr, 12)
+            ComCall(27, rt, "Str", emo, "UInt", StrLen(emo), "Ptr", fmt, "Ptr", lr, "Ptr", br
+                , "Int", 4, "Int", 0)                                                           ; DrawText, Farbschrift
+            ComCall(49, rt, "Ptr", 0, "Ptr", 0)                                                 ; EndDraw
+            ObjRelease(br)
+            }
+        }
+    }
+    DllCall("SelectObject", "Ptr", hdc, "Ptr", old)
+    DllCall("DeleteDC", "Ptr", hdc)
+    mask := DllCall("CreateBitmap", "Int", sz, "Int", sz, "UInt", 1, "UInt", 1, "Ptr", 0, "Ptr")
+    ii := Buffer(32, 0)
+    NumPut("Int", 1, ii, 0), NumPut("Ptr", mask, ii, 16), NumPut("Ptr", hbm, ii, 24)
+    hic := DllCall("CreateIconIndirect", "Ptr", ii, "Ptr")
+    DllCall("DeleteObject", "Ptr", mask), DllCall("DeleteObject", "Ptr", hbm)
+    if (emo = "")
+        return hic
+    n := IL_Add(ChatIconList(), "HICON:" hic)                  ; AutoHotkey gibt das Symbol selbst frei
+    if (first)                                                  ; erstes Bild bleibt leer (Einrichtung): neu zeichnen
+        return ChatEmojiIcon(emo)
+    return cache[emo] := (n ? n : 1)
+}
+ChatStarterStep(d) {
+    global gCS
+    n := gCS.shown.Length
+    if (!n)
+        return
+    row := gCS.lv.GetNext(0)
+    row := Min(Max((row ? row : 1) + d, 1), n)
+    gCS.lv.Modify(0, "-Select")
+    gCS.lv.Modify(row, "Select Focus Vis")
+}
+ChatStarterGo(win) {
+    global gCS
+    if (!gCS.shown.Length)
+        return
+    row := gCS.lv.GetNext(0)
+    r := gCS.shown[row ? row : 1]
+    ChatStarterClose()
+    ChatOpen(r, win)
+}
+; Ein Claude-Fenster dieser Instanz mit genau diesem Titel (ausgedockter Chat oder Hauptfenster)
+ChatFindWin(title, inst) {
+    dhw := A_DetectHiddenWindows
+    DetectHiddenWindows(false)
+    hit := 0
+    try for h in WinGetList("ahk_exe claude.exe")
+        if (WinGetTitle("ahk_id " h) == title && ClaudeInstance(h) = inst) {
+            hit := h
+            break
+        }
+    DetectHiddenWindows(dhw)
+    return hit
+}
+ChatOpen(r, win) {
+    if (h := ChatFindWin(r.title, r.inst)) {                    ; schon als eigenes Fenster offen
+        if (DllCall("IsIconic", "Ptr", h))
+            DllCall("ShowWindow", "Ptr", h, "Int", 9)
+        try WinActivate("ahk_id " h)
+        return
+    }
+    if (!win && r.inst = "") {
+        Run("claude://claude.ai/epitaxy/" r.sid)
+        return
+    }
+    if (ChatOpenViaMenu(r))
+        return
+    if (r.inst = "") {
+        Run("claude://claude.ai/epitaxy/" r.sid)
+        ChatTip(T("cs.notinbar"))
+    } else
+        ChatTip(T("cs.fail"))
+}
+ChatTip(txt) {
+    ToolTip(txt)
+    SetTimer(() => ToolTip(), -4000)
+}
+; Seitenleiste des Hauptfensters: "Weitere Optionen fuer <Titel>" > "Oeffnen in" > "Neues Fenster"
+ChatOpenViaMenu(r) {
+    main := 0
+    try for h in WinGetList("ahk_exe claude.exe")
+        if (ClaudeIsMain(h) && ClaudeInstance(h) = r.inst) {
+            main := h
+            break
+        }
+    if (!main)
+        return false
+    static uia := 0
+    btn := 0, el := 0, ok := false
+    try {
+        if (!uia)
+            uia := ComObject("{e22ad333-b25f-460c-83d0-0581107395c9}", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}")
+        ComCall(6, uia, "Ptr", main, "Ptr*", &el)                                       ; ElementFromHandle
+        btn := UiaFind(uia, el, 50000, ["Weitere Optionen für " r.title, "More options for " r.title])
+        if (!btn)
+            throw Error("kein Knopf")
+        try {                                                                           ; ScrollItem: in Sicht holen
+            iid := Buffer(16), sp := 0
+            DllCall("ole32\CLSIDFromString", "Str", "{b488300f-d015-4f19-9c29-bb595e3645ef}", "Ptr", iid)
+            ComCall(14, btn, "Int", 10017, "Ptr", iid, "Ptr*", &sp)                     ; GetCurrentPatternAs(ScrollItem)
+            ComCall(3, sp), ObjRelease(sp)                                              ; ScrollIntoView
+            Sleep(150)
+        }
+        UiaExpand(btn, true)
+        sub := 0, item := 0
+        Loop 15 {                                                                       ; Menue baut sich auf
+            Sleep(100)
+            if (sub := UiaFind(uia, el, 50011, ["Öffnen in", "Open in"]))
+                break
+        }
+        if (!sub)
+            throw Error("kein Menue")
+        UiaExpand(sub, true)
+        Loop 15 {
+            Sleep(100)
+            if (item := UiaFind(uia, el, 50011, ["Neues Fenster", "New window"]))
+                break
+        }
+        ObjRelease(sub)
+        if (!item)
+            throw Error("kein Eintrag")
+        inv := Buffer(16)
+        DllCall("ole32\CLSIDFromString", "Str", "{fb377fbe-8ea6-46d5-9c73-6499642d3059}", "Ptr", inv)
+        pat := 0
+        ComCall(14, item, "Int", 10000, "Ptr", inv, "Ptr*", &pat)                      ; GetCurrentPatternAs(Invoke)
+        ComCall(3, pat)                                                                 ; Invoke
+        ObjRelease(pat), ObjRelease(item)
+        ok := true
+    } catch as e
+        try FileAppend(Format("[{1}] Chat-Starter: {2} ({3})`n", A_Now, e.Message, r.title), A_ScriptDir "\_error.log")
+    if (!ok && btn)
+        try UiaExpand(btn, false)                                                       ; Menue wieder zu
+    if (btn)
+        ObjRelease(btn)
+    if (el)
+        ObjRelease(el)
+    if (!ok)
+        return false
+    cur := GetCurrentDesktop()
+    Loop 40 {                                                                           ; neues Fenster abwarten
+        Sleep(100)
+        if (h := ChatFindWin(r.title, r.inst)) {
+            if (cur >= 0 && VD("GetWindowDesktopNumber", "Ptr", h, "Int") != cur)
+                VD("MoveWindowToDesktopNumber", "Ptr", h, "Int", cur)
+            try WinActivate("ahk_id " h)
+            break
+        }
+    }
+    return true
+}
+; Erstes Element mit diesem Steuerelementtyp und einem der Namen; sichtbare vor verdeckten.
+; Rueckgabe: Zeiger (mit ObjRelease freigeben) oder 0.
+UiaFind(uia, root, ctype, names) {
+    v := Buffer(24, 0), NumPut("UShort", 3, v, 0), NumPut("Int", ctype, v, 8)           ; VT_I4
+    cType := 0, arr := 0, n := 0, best := 0, spare := 0
+    ComCall(23, uia, "Int", 30003, "Ptr", v, "Ptr*", &cType)                            ; CreatePropertyCondition(ControlType)
+    ComCall(6, root, "Int", 4, "Ptr", cType, "Ptr*", &arr)                              ; FindAll(Descendants)
+    ObjRelease(cType)
+    if (!arr)
+        return 0
+    ComCall(3, arr, "Int*", &n)
+    Loop n {
+        e := 0, bs := 0
+        ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &e)
+        ComCall(23, e, "Ptr*", &bs)                                                     ; CurrentName
+        nm := StrGet(bs, "UTF-16"), DllCall("OleAut32\SysFreeString", "Ptr", bs)
+        match := false
+        for want in names
+            if (nm == want)
+                match := true
+        if (!match) {
+            ObjRelease(e)
+            continue
+        }
+        off := 0
+        ComCall(38, e, "Int*", &off)                                                    ; CurrentIsOffscreen
+        if (!off) {
+            best := e
+            break
+        }
+        if (!spare)
+            spare := e
+        else
+            ObjRelease(e)
+    }
+    ObjRelease(arr)
+    if (best) {
+        if (spare)
+            ObjRelease(spare)
+        return best
+    }
+    return spare
+}
+UiaExpand(e, open) {
+    iid := Buffer(16), pat := 0
+    DllCall("ole32\CLSIDFromString", "Str", "{619be086-1f4e-4ee4-bafa-210128738730}", "Ptr", iid)
+    ComCall(14, e, "Int", 10005, "Ptr", iid, "Ptr*", &pat)                              ; GetCurrentPatternAs(ExpandCollapse)
+    ComCall(open ? 3 : 4, pat)                                                          ; Expand / Collapse
+    ObjRelease(pat)
+}
+
 ; Arbeitsbereich (ohne Taskleiste) des Bildschirms, auf dem das Fenster bzw. der Punkt liegt
 SnapWork(hmon) {
     mi := Buffer(40, 0), NumPut("UInt", 40, mi)
