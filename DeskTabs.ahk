@@ -108,6 +108,8 @@ global CONF := Map(
     "ClaudeCode",     0,       ; 1 = Claude-Code-Funktionen (Chat-Fenster am Projektkuerzel, gleich breit verteilen, /cmd)
     "DockStart",      1,       ; 1 = Leiste dockt links vom Start-Knopf an (zentrierte Taskleiste), mit Trennstrich
     "ShowFix",        1,       ; 1 = neue Fenster, die Windows nicht ausblendet, einmal hierher und zurueck schieben
+    "WinFinder",      1,       ; 1 = Strg+Alt+Ziffernblock-Plus oeffnet die Fenstersuche
+    "ClaudeF5Ask",    1,       ; 1 = F5 in einem Claude-Fenster erst nach Rueckfrage (laedt sonst die ganze App neu)
     "ChatStarter",    1,       ; 1 = Strg+Alt+Ziffernblock 0 oeffnet die Chat-Suche (nur mit Claude-App-Funktionen)
     "SnapKeys",       1,       ; 1 = Strg+Alt+Ziffernblock legt das aktive Fenster in einen Bereich (Stufen: [Snap] in settings.ini)
     "SnapDrag",       1,       ; 1 = Fenster mit Strg+Alt ziehen zeigt den Zielbereich und legt es dort ab (Drag'n'Go)
@@ -1744,8 +1746,10 @@ global LANG_DE := Map(
     "menu.claudecode", "Claude-App-Funktionen",
     "menu.dockstart", "Links vom Start-Knopf andocken",
     "menu.chatstarter", "Chat-Suche mit Strg+Alt+Ziffernblock 0",
+    "menu.claudef5", "F5 in Claude nur nach Rückfrage",
+    "claude.f5ask", "F5 lädt die ganze Claude-App neu. Alle Fenster springen dabei von ihren Desktops auf den Hauptbildschirm.`n`nClaude-App wirklich neu laden?",
     "cs.title", "Claude-Chat öffnen",
-    "cs.hint", "Enter: öffnen     Strg+Enter: als eigenes Fenster     #ordner im Suchfeld: nach Ordner filtern     Klick auf Spaltenkopf: sortieren     Esc: schließen",
+    "cs.hint", "➜ oder Enter: öffnen     Strg+Enter: als eigenes Fenster     #ordner im Suchfeld: nach Ordner filtern     Klick auf Spaltenkopf: sortieren     Esc: schließen",
     "cs.col.title", "Chat",
     "cs.col.time", "Zuletzt",
     "cs.col.open", "Offen",
@@ -1766,6 +1770,15 @@ global LANG_DE := Map(
     "claude.tip.q", "◐ Frage offen: {1}",
     "claude.tip.r", "◌ läuft: {1}",
     "menu.zones", "Fensterbereiche (Strg+Alt+Ziffernblock) …",
+    "menu.winfinder", "Fenster suchen (Strg+Alt+Ziffernblock +) …",
+    "wf.title", "Fenster suchen",
+    "sw.title", "Suche",
+    "sw.tab.win", "Fenster",
+    "sw.tab.chat", "Claude-Chats",
+    "wf.col.title", "Fenster",
+    "wf.col.prog", "Programm",
+    "wf.col.desk", "Desktop",
+    "wf.hint", "➜ oder Enter: hinwechseln     Strg+Enter: auf diesen Desktop holen     Klick auf Spaltenkopf: sortieren     Esc: schließen",
     "snap.title", "Fensterbereiche",
     "snap.intro", "Strg+Alt+Ziffernblock legt das aktive Fenster in einen Bereich seines Bildschirms. Drückst Du dieselbe Taste noch einmal, kommt die nächste Stufe.`nJede Stufe ist eine Breite in Prozent von links nach rechts, etwa „0-25“ für das linke Viertel. Für einen Teil der Höhe „@“ und den Bereich von oben nach unten anfügen: „0-50@0-50“ ist das Viertel oben links. Ohne „@“ volle Höhe.",
     "snap.measure", "Messen: Zieh dieses Fenster an den Kanten auf die gewünschte Größe (auch oben in der Titelleiste), oder ordne andere Fenster an und klick sie nacheinander an:",
@@ -2143,8 +2156,10 @@ global LANG_EN := Map(
     "menu.claudecode", "Claude app features",
     "menu.dockstart", "Dock left of the Start button",
     "menu.chatstarter", "Chat search with Ctrl+Alt+Numpad 0",
+    "menu.claudef5", "Ask before F5 in Claude",
+    "claude.f5ask", "F5 reloads the whole Claude app. All its windows jump from their desktops to the main screen.`n`nReally reload the Claude app?",
     "cs.title", "Open Claude chat",
-    "cs.hint", "Enter: open     Ctrl+Enter: as its own window     #folder in the search box: filter by folder     Click a column header: sort     Esc: close",
+    "cs.hint", "➜ or Enter: open     Ctrl+Enter: as its own window     #folder in the search box: filter by folder     Click a column header: sort     Esc: close",
     "cs.col.title", "Chat",
     "cs.col.time", "Last active",
     "cs.col.open", "Open",
@@ -2165,6 +2180,15 @@ global LANG_EN := Map(
     "claude.tip.q", "◐ open question: {1}",
     "claude.tip.r", "◌ running: {1}",
     "menu.zones", "Window zones (Ctrl+Alt+Numpad) …",
+    "menu.winfinder", "Find window (Ctrl+Alt+Numpad +) …",
+    "wf.title", "Find window",
+    "sw.title", "Search",
+    "sw.tab.win", "Windows",
+    "sw.tab.chat", "Claude chats",
+    "wf.col.title", "Window",
+    "wf.col.prog", "Program",
+    "wf.col.desk", "Desktop",
+    "wf.hint", "➜ or Enter: go there     Ctrl+Enter: bring to this desktop     Click a column header: sort     Esc: close",
     "snap.title", "Window zones",
     "snap.intro", "Ctrl+Alt+Numpad puts the active window into a zone of its screen. Press the same key again for the next step.`nEach step is a width in percent from left to right, such as “0-25” for the left quarter. For part of the height add “@” and the range from top to bottom: “0-50@0-50” is the top left quarter. Without “@” full height.",
     "snap.measure", "Measure: drag this window's edges to the size you want (also shown in the title bar), or arrange other windows and click them one after another:",
@@ -2556,6 +2580,8 @@ Main() {
     SetTimer(CleanStaleHooks, 600000)        ; liegengebliebene Hook-Prozesse wegraeumen
     ApplySnapKeys()                          ; Strg+Alt+Ziffernblock: Fensterbereiche (Ersatz fuer WinSplit)
     ApplyChatStarter()                       ; Strg+Alt+Ziffernblock 0: Claude-Chat suchen und oeffnen
+    ApplyClaudeF5()                          ; F5 in Claude-Fenstern nur nach Rueckfrage
+    ApplyWinFinder()                         ; Strg+Alt+Ziffernblock-Plus: Fenster suchen
     ClaudeHookLoad()                         ; Stand aus dem Plugin (falls eingerichtet)
     global gHookActive
     if (!gHookActive)
@@ -2596,7 +2622,7 @@ ApplyIniOverrides() {
     v := IniRead(CONF["IniPath"], "View", "HotkeyMod", "")
     if (v != "" && RegExMatch(v, "^[\^+!#]{1,4}$"))
         CONF["HotkeyMod"] := v
-    for key in ["ShowIndex", "ColorCoding", "SnapToTaskbar", "TimeLog", "UpdateCheck", "ShowDividers", "ShowIcons", "Hotkeys", "ActiveBold", "ActiveShadow", "SwitchAlert", "AttentionDot", "DragToTab", "RestoreZOrder", "ClaudeCode", "QuietFlash", "CalmSwitch", "Snow", "DockStart", "SnapKeys", "SnapDrag", "ChatStarter", "ShowFix"] {
+    for key in ["ShowIndex", "ColorCoding", "SnapToTaskbar", "TimeLog", "UpdateCheck", "ShowDividers", "ShowIcons", "Hotkeys", "ActiveBold", "ActiveShadow", "SwitchAlert", "AttentionDot", "DragToTab", "RestoreZOrder", "ClaudeCode", "QuietFlash", "CalmSwitch", "Snow", "DockStart", "SnapKeys", "SnapDrag", "ChatStarter", "ShowFix", "WinFinder", "ClaudeF5Ask"] {
         v := IniRead(CONF["IniPath"], "View", key, "")
         if (v = "0" || v = "1" || (key = "Snow" && v = "2"))
             CONF[key] := Integer(v)
@@ -2629,6 +2655,10 @@ SetView(key, val) {
         ApplySnapKeys()
     if (key = "ChatStarter" || key = "ClaudeCode")
         ApplyChatStarter()
+    if (key = "ClaudeF5Ask" || key = "ClaudeCode")
+        ApplyClaudeF5()
+    if (key = "WinFinder")
+        ApplyWinFinder()
     if (key = "ClaudeCode") {
         global gClaudeStat := Map()                 ; aus: Punkte weg, der Hilfsprozess beendet sich selbst
         if (val && !gHookActive)
@@ -4132,6 +4162,11 @@ FillSettingsMenu(m) {
     xm.Add(T("menu.claudecode"), ToggleView.Bind("ClaudeCode"))
     if (CONF["ClaudeCode"])
         xm.Check(T("menu.claudecode"))
+    xm.Add(T("menu.claudef5"), ToggleView.Bind("ClaudeF5Ask"))
+    if (CONF["ClaudeF5Ask"])
+        xm.Check(T("menu.claudef5"))
+    if (!CONF["ClaudeCode"])
+        xm.Disable(T("menu.claudef5"))
     xm.Add(T("menu.chatstarter"), ToggleView.Bind("ChatStarter"))
     if (CONF["ChatStarter"])
         xm.Check(T("menu.chatstarter"))
@@ -4166,6 +4201,8 @@ FillSettingsMenu(m) {
     xm.Add(T("menu.timelog"), lgm)
     MenuGlyph(xm, T("menu.timelog"), "E823")
     xm.Add()
+    xm.Add(T("menu.winfinder"), WinFinder)
+    MenuGlyph(xm, T("menu.winfinder"), "E721")
     xm.Add(T("menu.zones"), SnapSettings)                 ; oeffnet ein Fenster: zu den Aktionen, nicht zu den Haken
     MenuGlyph(xm, T("menu.zones"), "E8A1")
     xm.Add(T("tray.rebuild"), (*) => RebuildAll())
@@ -8713,6 +8750,15 @@ SpreadWins(wins, &mc := 0, tag := "", panes := 0, num := -1, keep := 0) {
                 mons := side
         }
         rem := items.Length - solo.Length
+        ; Passen nicht alle in eine Reihe, erst die engere Spaltenbreite nehmen (seitlich 4 statt 3
+        ; Spalten), bevor Fenster uebereinander kommen (Henning 02.12.: Hauptbildschirm stapelte,
+        ; waehrend links und rechts noch je eine Spalte frei war)
+        tot := 0
+        for mo in mons
+            tot += mo.cap
+        if (rem > tot)
+            for mo in mons
+                mo.cap := Max(mo.cap, mo.capS)
         for mo in mons                                          ; erste Reihe: Bildschirm fuer Bildschirm
             mo.n := Min(rem, mo.cap), rem -= mo.n
         while (rem > 0)                                         ; weitere Reihen, wieder ab Hauptbildschirm
@@ -8844,6 +8890,493 @@ ApplySnapKeys() {
 ; "Neues Fenster", per UI Automation, ohne Maus), so wird kein Chat aus der Spalte verdraengt.
 ; Der Link startet immer die Standard-Instanz; Chats weiterer Instanzen gehen nur ueber das Menue.
 ; ---------------------------------------------------------------------------------------------
+; ---------------------------------------------------------------------------------------------
+; Fenstersuche (Henning 02.12., Idee von Tom): Strg+Alt+Ziffernblock-Plus listet alle offenen
+; Fenster aller Desktops mit Programm und Desktop, Tippen filtert. Enter springt zum Fenster
+; (wechselt den Desktop), Strg+Enter holt es auf den aktuellen Desktop.
+; ---------------------------------------------------------------------------------------------
+ApplyWinFinder() {
+    st := CONF["WinFinder"] ? "On" : "Off"
+    try Hotkey("^!NumpadAdd", WinFinder, st)                    ; nicht Komma: Strg+Alt+Entf ruft den Windows-Sicherheitsbildschirm
+}
+; Alle Fenster, die in einer Taskleiste stehen koennten, in Z-Reihenfolge (zuletzt benutzte zuerst)
+WinFinderList() {
+    global MyGui
+    static names := Map()
+    out := [], dhw := A_DetectHiddenWindows
+    DetectHiddenWindows(true)                                   ; Fenster anderer Desktops sind versteckt (cloaked)
+    try for h in WinGetList() {
+        try {
+            if !(WinGetStyle("ahk_id " h) & 0x10000000)
+                continue
+            if (MyGui && h = MyGui.Hwnd)
+                continue
+            ex := WinGetExStyle("ahk_id " h)
+            if (((ex & 0x80) && !(ex & 0x40000)) || (ex & 0x08000000))
+                continue                                        ; Werkzeug- und nicht aktivierbare Fenster
+            if (DllCall("GetWindow", "Ptr", h, "UInt", 4, "Ptr") && !(ex & 0x40000))
+                continue                                        ; Dialog mit Besitzer
+            ti := WinGetTitle("ahk_id " h)
+            if (ti = "" || InStr(",Shell_TrayWnd,Shell_SecondaryTrayWnd,Progman,WorkerW,", "," WinGetClass("ahk_id " h) ","))
+                continue
+            cl := 0
+            DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", h, "UInt", 14, "UInt*", &cl, "UInt", 4)
+            if (cl && cl != 2)                                  ; 2 = auf einem anderen Desktop; sonst verborgen
+                continue
+            pin := PinState(h)
+            d := pin ? -2 : VD("GetWindowDesktopNumber", "Ptr", h, "Int")
+            if (d = -1)
+                continue
+            path := "", exe := ""
+            try path := WinGetProcessPath("ahk_id " h)
+            SplitPath(path, &exe, , , &prog)
+            if (!names.Has(path))
+                names[path] := ProgName(h)
+            out.Push({h: h, title: ti, exe: exe, prog: names[path], path: path, d: d
+                , min: WinGetMinMax("ahk_id " h) = -1})
+        }
+    }
+    DetectHiddenWindows(dhw)
+    return out
+}
+WinFinderDesk(d) {
+    if (d = -2)
+        return T("cs.alldesks")
+    nm := GetDesktopNameRaw(d)
+    return (d + 1) (nm != "" ? " · " nm : "")
+}
+; Ein Suchfenster mit zwei Reitern (Henning 02.12.): "Fenster" (Strg+Alt+Ziffernblock-Plus) und
+; "Claude-Chats" (Strg+Alt+Ziffernblock 0). Jedes Kuerzel oeffnet dasselbe Fenster auf seinem Reiter.
+WinFinder(*) => SearchWin(1)
+SearchWin(tab) {
+    global gSW
+    if (IsSet(gSW) && IsObject(gSW) && gSW.g) {
+        gSW.tabs.Value := tab
+        SearchTabChange()
+        try WinActivate("ahk_id " gSW.g.Hwnd)
+        return
+    }
+    g := Gui("+AlwaysOnTop -MinimizeBox +Resize +MinSize600x380", T("sw.title"))
+    g.SetFont("s10", "Segoe UI")
+    g.MarginX := 12, g.MarginY := 10
+    tabs := g.Add("Tab3", "w870 h600", [T("sw.tab.win"), T("sw.tab.chat")])
+    tabs.UseTab()
+    gSW := {g: g, tabs: tabs, built: Map()}
+    tabs.Value := tab
+    tabs.OnEvent("Change", (*) => SearchTabChange())
+    g.OnEvent("Size", SearchLayout)
+    g.OnEvent("Close", (*) => SearchClose())
+    g.OnEvent("Escape", (*) => SearchClose())
+    SearchTabChange()                                           ; gewuenschten Reiter fertig bauen, dann zeigen
+    g.Show("Hide AutoSize Center")
+    pos := ""
+    try pos := IniRead(CONF["IniPath"], "Search", "Pos", "")
+    if (RegExMatch(pos, "^(-?\d+),(-?\d+),(\d+),(\d+)$", &m)
+        && DllCall("MonitorFromPoint", "Int64", ((Integer(m[2]) + 20) << 32) | ((Integer(m[1]) + Integer(m[3]) // 2) & 0xFFFFFFFF), "UInt", 0, "Ptr"))
+        WinMove(Integer(m[1]), Integer(m[2]), Integer(m[3]), Integer(m[4]), g.Hwnd)    ; gemerkte Lage, wenn sichtbar
+    g.Show()
+    try (tab = 1 ? gWF.ed : gCS.ed).Focus()
+    SetTimer(SearchBuildOther, -50)                             ; den anderen Reiter unsichtbar nachbauen
+    static keysOn := false
+    if (!keysOn) {
+        keysOn := true
+        HotIf((*) => WinFinderActive())
+        for k in ["Enter", "NumpadEnter"] {
+            Hotkey(k, (*) => WinFinderGo(false))
+            Hotkey("^" k, (*) => WinFinderGo(true))
+        }
+        Hotkey("Up", (*) => WinFinderStep(-1))
+        Hotkey("Down", (*) => WinFinderStep(1))
+        Hotkey("PgUp", (*) => WinFinderStep(-10))
+        Hotkey("PgDn", (*) => WinFinderStep(10))
+        HotIf((*) => ChatStarterActive())
+        for k in ["Enter", "NumpadEnter"] {
+            Hotkey(k, (*) => ChatStarterGo(false))
+            Hotkey("^" k, (*) => ChatStarterGo(true))
+        }
+        Hotkey("Up", (*) => ChatStarterStep(-1))
+        Hotkey("Down", (*) => ChatStarterStep(1))
+        Hotkey("PgUp", (*) => ChatStarterStep(-10))
+        Hotkey("PgDn", (*) => ChatStarterStep(10))
+        HotIf()
+        OnMessage(0x6, SearchActivate)                          ; WM_ACTIVATE: Klick daneben schliesst
+    }
+}
+SearchBuildOther() {
+    global gSW
+    if (!IsSet(gSW) || !IsObject(gSW) || !gSW.g)
+        return
+    SearchBuildTab(gSW.tabs.Value = 1 ? 2 : 1)
+}
+; Reiter erst bei Bedarf aufbauen: der gewuenschte vor dem Zeigen, der andere danach unsichtbar
+; (Henning 02.12.: leeres Fenster, das sich erst fuellt, sah schlecht aus)
+SearchBuildTab(tab) {
+    global gSW
+    if (gSW.built.Has(tab))
+        return
+    gSW.built[tab] := true
+    gSW.tabs.UseTab(tab)
+    (tab = 1) ? WinFinderBuild(gSW.g) : ChatStarterBuild(gSW.g)
+    gSW.tabs.UseTab()
+    if (DllCall("IsWindowVisible", "Ptr", gSW.g.Hwnd)) {
+        gSW.g.GetClientPos(, , &cw, &ch)
+        SearchLayout(gSW.g, 0, cw, ch)
+    }
+}
+SearchTabChange() {
+    global gSW, gWF, gCS
+    if (!IsSet(gSW) || !IsObject(gSW) || !gSW.g)
+        return
+    tab := gSW.tabs.Value
+    SearchBuildTab(tab)
+    try (tab = 1 ? gWF.ed : gCS.ed).Focus()
+}
+SearchActivate(wp, lp, msg, hwnd) {
+    global gSW
+    if (IsSet(gSW) && IsObject(gSW) && gSW.g && hwnd = gSW.g.Hwnd && !(wp & 0xFFFF))
+        SetTimer(SearchClose, -1)
+}
+SearchClose(*) {
+    global gSW, gWF, gCS
+    if (!IsSet(gSW) || !IsObject(gSW) || !gSW.g)
+        return
+    g := gSW.g, gSW.g := 0
+    try gWF.g := 0
+    try gCS.g := 0
+    try {                                                       ; Lage und Groesse fuer das naechste Mal
+        if (!DllCall("IsIconic", "Ptr", g.Hwnd) && !DllCall("IsZoomed", "Ptr", g.Hwnd)) {
+            WinGetPos(&x, &y, &w, &h, g.Hwnd)
+            IniWrite(x "," y "," w "," h, CONF["IniPath"], "Search", "Pos")
+        }
+    }
+    try g.Destroy()
+}
+SearchLayout(g, mm, w, h) {
+    global gSW
+    if (mm = -1 || !IsSet(gSW) || !IsObject(gSW) || !gSW.g)
+        return
+    gSW.tabs.Move(, , w - 2 * g.MarginX, h - 2 * g.MarginY)
+    gSW.tabs.GetPos(&tx, &ty, &tw, &th)
+    if (gSW.built.Has(1))
+        WinFinderLayout(tx + tw - 12, ty + th - 10)
+    if (gSW.built.Has(2))
+        ChatStarterLayout(tx + tw - 12, ty + th - 10)
+}
+WinFinderBuild(g) {
+    global gWF
+    g.SetFont("s10 cDefault", "Segoe UI")
+    ed := g.Add("Edit", "Section w840")
+    lv := g.Add("ListView", "xs w840 r18 -Multi NoSort +0x40 +LV0x10000", [T("wf.col.title"), T("wf.col.prog"), T("wf.col.desk"), ""])
+    g.SetFont("s9 c808080")
+    hn := g.Add("Text", "xs w840", T("wf.hint"))
+    gWF := {g: g, ed: ed, lv: lv, hn: hn, all: WinFinderList(), shown: [], sortCol: 0, sortDesc: false, cur: GetCurrentDesktop()}
+    lv.SetImageList(WinFinderImageList(), 1)
+    lv.OnNotify(-12, WinFinderDraw)
+    ed.OnEvent("Change", (*) => WinFinderFill())
+    lv.OnEvent("DoubleClick", (*) => WinFinderGo(GetKeyState("Ctrl")))
+    lv.OnEvent("Click", (l, row) => (row && LVHitSub(l) = 3) ? WinFinderGo(GetKeyState("Ctrl"), row) : 0)
+    LVColOrder(lv, [3, 0, 1, 2])                                ; Sprungpfeil ganz vorn
+    lv.OnEvent("ColClick", WinFinderSort)
+    WinFinderFill()
+}
+WinFinderImageList() => ChatIconList()
+ListIconSize() => Max(SysGet(49), Round(20 * A_ScreenDPI / 96))
+; Symbol eines Fensters wie in der Taskleiste: erst das Fenster selbst (kurz, haengende Programme
+; werden uebergangen), dann die Fensterklasse, zuletzt die Programmdatei
+WinFinderIconFor(r) {
+    static byIcon := Map(), byPath := Map(), byWin := Map()
+    if (byWin.Has(r.h))                                         ; je Fenster gemerkt: keine Nachfrage mehr
+        return byWin[r.h]
+    return byWin[r.h] := WinFinderIconFetch(r, byIcon, byPath)
+}
+WinFinderIconFetch(r, byIcon, byPath) {
+    hic := 0
+    if (!DllCall("IsHungAppWindow", "Ptr", r.h))
+        for t in [1, 2, 0] {                                    ; ICON_BIG, ICON_SMALL2, ICON_SMALL
+            if (hic)
+                break
+            DllCall("SendMessageTimeoutW", "Ptr", r.h, "UInt", 0x7F, "Ptr", t, "Ptr", 0, "UInt", 0x2, "UInt", 50, "Ptr*", &hic)
+        }
+    if (!hic)
+        hic := DllCall("GetClassLongPtrW", "Ptr", r.h, "Int", -14, "Ptr")     ; GCLP_HICON
+    if (!hic)
+        hic := DllCall("GetClassLongPtrW", "Ptr", r.h, "Int", -34, "Ptr")     ; GCLP_HICONSM
+    if (hic) {
+        if (byIcon.Has(hic))
+            return byIcon[hic]
+        n := 0
+        try n := IL_Add(ChatIconList(), "HICON:*" hic)          ; * : das Symbol gehoert dem Fenster
+        if (n)
+            return byIcon[hic] := n
+    }
+    if (r.path = "")
+        return 1
+    if (byPath.Has(r.path))
+        return byPath[r.path]
+    n := 0
+    try n := IL_Add(ChatIconList(), r.path)
+    return byPath[r.path] := (n ? n : 1)
+}
+WinFinderActive() {
+    global gSW, gWF
+    return IsSet(gSW) && IsObject(gSW) && gSW.g && gSW.tabs.Value = 1 && gSW.built.Has(1) && WinActive("ahk_id " gSW.g.Hwnd)
+}
+WinFinderActivate(wp, lp, msg, hwnd) => SearchActivate(wp, lp, msg, hwnd)
+WinFinderClose(*) => SearchClose()
+WinFinderFill() {
+    global gWF
+    words := StrSplit(Trim(gWF.ed.Value), " ", " `t")
+    list := []
+    for r in gWF.all {
+        ok := true
+        for w in words
+            if (w != "" && !InStr(r.title, w) && !InStr(r.prog, w) && !InStr(WinFinderDesk(r.d), w)) {
+                ok := false
+                break
+            }
+        if (ok)
+            list.Push(r)
+    }
+    if (gWF.sortCol) {
+        keys := ""
+        for i, r in list
+            keys .= (gWF.sortCol = 1 ? r.title : gWF.sortCol = 2 ? r.prog " " r.title
+                : Format("{:04}", r.d + 3) " " r.title) "`t" i "`n"
+        sorted := []
+        for line in StrSplit(Sort(RTrim(keys, "`n"), gWF.sortDesc ? "R" : ""), "`n")
+            if (line != "")
+                sorted.Push(list[Integer(SubStr(line, InStr(line, "`t", , -1) + 1))])
+        list := sorted
+    }
+    gWF.shown := [], lv := gWF.lv
+    lv.Opt("-Redraw"), lv.Delete()
+    for r in list {
+        gWF.shown.Push(r)
+        ti := r.title
+        if (Ord(ti) >= 0x2000 && (sp := InStr(ti, " ")))       ; fuehrendes Emoji (Claude-Chats) als Symbol
+            ico := ChatEmojiIcon(SubStr(ti, 1, sp - 1)), ti := LTrim(SubStr(ti, sp + 1))
+        else
+            ico := WinFinderIconFor(r)
+        lv.Add((gWF.shown.Length = 1 ? "Select Focus " : "") "Icon" ico
+            , ti, r.prog, "● " WinFinderDesk(r.d) (r.min ? "   (minimiert)" : ""), "➜")
+    }
+    lv.Opt("+Redraw")
+}
+; Fenster des aktuellen Desktops (und angeheftete) dunkel, die anderen grau
+WinFinderDraw(ctl, lp) {
+    global gWF
+    stage := NumGet(lp, 24, "UInt")
+    if (stage = 1 || stage = 0x10001)
+        return 0x20                                             ; je Zeile, dann je Spalte melden
+    if (stage = 0x30001) {
+        i := NumGet(lp, 56, "UPtr") + 1, sub := NumGet(lp, 88, "Int")
+        if (IsSet(gWF) && IsObject(gWF) && i <= gWF.shown.Length) {
+            r := gWF.shown[i], here := (r.d = gWF.cur || r.d = -2)
+            if (sub = 0)
+                c := here ? 0x1A1A1A : 0x4A4A4A
+            else if (sub = 3)                                   ; Sprungpfeil
+                c := 0x1A7AFF
+            else if (sub = 1)
+                c := 0x787878
+            else if (r.d = -2)
+                c := 0x787878
+            else {                                              ; Desktop in seiner Farbe, etwas dunkler
+                rgb := Mix(DesktopColor(r.d), 0x000000, 78)
+                c := ((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF)
+            }
+            NumPut("UInt", c, lp, 80)
+        }
+    }
+    return 0
+}
+WinFinderSort(lv, col) {
+    global gWF
+    if (col = 4)
+        return
+    if (gWF.sortCol = col)
+        gWF.sortDesc := !gWF.sortDesc
+    else
+        gWF.sortCol := col, gWF.sortDesc := false
+    WinFinderFill()
+}
+WinFinderStep(d) {
+    global gWF
+    n := gWF.shown.Length
+    if (!n)
+        return
+    row := gWF.lv.GetNext(0)
+    row := Min(Max((row ? row : 1) + d, 1), n)
+    gWF.lv.Modify(0, "-Select")
+    gWF.lv.Modify(row, "Select Focus Vis")
+}
+WinFinderGo(here, row := 0) {
+    global gWF
+    if (!gWF.shown.Length)
+        return
+    if (!row)
+        row := gWF.lv.GetNext(0)
+    r := gWF.shown[row ? row : 1]
+    WinFinderClose()
+    h := r.h
+    if (!DllCall("IsWindow", "Ptr", h))
+        return
+    cur := GetCurrentDesktop()
+    if (here && r.d >= 0 && r.d != cur)                         ; Strg+Enter: hierher holen
+        VD("MoveWindowToDesktopNumber", "Ptr", h, "Int", cur)
+    else if (r.d >= 0 && r.d != cur)                            ; Enter: zum Fenster wechseln
+        SwitchToDesktop(r.d)
+    if (DllCall("IsIconic", "Ptr", h))
+        DllCall("ShowWindow", "Ptr", h, "Int", 9)               ; SW_RESTORE
+    try WinActivate("ahk_id " h)
+    SetTimer(WinFinderFlash.Bind(h), -450)                      ; nach dem Wechsel: zeigen, welches Fenster es ist
+}
+; Gefundenes Fenster zeigen (Henning 02.12.): ein orangefarbener Rahmen blinkt viermal um das Fenster
+; und um seine Schaltflaeche in der Taskleiste, damit man auf mehreren Bildschirmen sofort sieht, wo es
+; liegt. FlashWindowEx half nicht: Windows laesst die Schaltflaeche des aktiven Fensters nicht blinken.
+WinFinderFlash(h) {
+    if (!DllCall("IsWindow", "Ptr", h))
+        return
+    old := DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr")   ; echte Pixel, auch bei gemischter Skalierung
+    rects := []
+    try {
+        rc := Buffer(16, 0)
+        if (DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", h, "UInt", 9, "Ptr", rc, "UInt", 16) = 0)   ; sichtbarer Rahmen
+            rects.Push([NumGet(rc, 0, "Int"), NumGet(rc, 4, "Int"), NumGet(rc, 8, "Int"), NumGet(rc, 12, "Int"), 5])
+        if (IsObject(b := TaskbarButtonRect(h)))
+            rects.Push([b[1] - 2, b[2] - 2, b[3] + 2, b[4] + 2, 3])
+        HighlightFrames(rects)
+    }
+    DllCall("SetThreadDpiAwarenessContext", "Ptr", old, "Ptr")
+}
+; Lage der Taskleisten-Schaltflaeche eines Fensters (UI Automation: AutomationId "Window: 0x<hwnd>",
+; auf allen Taskleisten). Rueckgabe [l, t, r, b] oder 0. Haengt der Explorer, wird nichts gefragt.
+TaskbarButtonRect(h) {
+    static uia := 0
+    if (!uia)
+        uia := ComObject("{e22ad333-b25f-460c-83d0-0581107395c9}", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}")
+    v := Buffer(24, 0), NumPut("UShort", 8, v, 0)                                       ; VT_BSTR
+    NumPut("Ptr", DllCall("OleAut32\SysAllocString", "Str", Format("Window: 0x{:x}", h), "Ptr"), v, 8)
+    cond := 0, out := 0
+    ComCall(23, uia, "Int", 30011, "Ptr", v, "Ptr*", &cond)                             ; CreatePropertyCondition(AutomationId)
+    DllCall("OleAut32\VariantClear", "Ptr", v)
+    trays := []
+    for cls in ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"]
+        for tw in WinGetList("ahk_class " cls)
+            trays.Push(tw)
+    for tw in trays {
+        if (DllCall("IsHungAppWindow", "Ptr", tw))
+            continue
+        el := 0, f := 0
+        try {
+            ComCall(6, uia, "Ptr", tw, "Ptr*", &el)                                      ; ElementFromHandle
+            ComCall(5, el, "Int", 4, "Ptr", cond, "Ptr*", &f)                           ; FindFirst(Descendants)
+            if (f) {
+                r := Buffer(16, 0)
+                ComCall(43, f, "Ptr", r)                                                ; CurrentBoundingRectangle
+                l := NumGet(r, 0, "Int"), tp := NumGet(r, 4, "Int")
+                out := [l, tp, NumGet(r, 8, "Int"), NumGet(r, 12, "Int")]
+            }
+        }
+        if (f)
+            ObjRelease(f)
+        if (el)
+            ObjRelease(el)
+        if (IsObject(out))
+            break
+    }
+    ObjRelease(cond)
+    return out
+}
+; Rahmen (je [l, t, r, b, Staerke], Bildschirm-Pixel) viermal aufblinken lassen, durchklickbar
+HighlightFrames(rects) {
+    if (!rects.Length)
+        return
+    gs := []
+    for rc in rects {
+        w := rc[3] - rc[1], hh := rc[4] - rc[2], th := rc[5]
+        if (w < 2 * th + 2 || hh < 2 * th + 2)
+            continue
+        g := Gui("-Caption +AlwaysOnTop +ToolWindow +E0x08000020 -DPIScale")          ; nicht aktivierbar, durchklickbar
+        g.BackColor := "FF7A1A"
+        g.Show("Hide NA x" rc[1] " y" rc[2] " w" w " h" hh)
+        o := DllCall("CreateRectRgn", "Int", 0, "Int", 0, "Int", w, "Int", hh, "Ptr")
+        i := DllCall("CreateRectRgn", "Int", th, "Int", th, "Int", w - th, "Int", hh - th, "Ptr")
+        DllCall("CombineRgn", "Ptr", o, "Ptr", o, "Ptr", i, "Int", 4)                  ; RGN_DIFF: nur der Rand
+        DllCall("DeleteObject", "Ptr", i)
+        DllCall("SetWindowRgn", "Ptr", g.Hwnd, "Ptr", o, "Int", 0)                      ; gehoert danach dem Fenster
+        gs.Push(g)
+    }
+    step := 0
+    tick() {
+        step++
+        for g in gs
+            try (Mod(step, 2) ? g.Show("NA") : g.Hide())
+        if (step >= 8) {                                        ; viermal (Henning 02.12.)
+            for g in gs
+                try g.Destroy()
+            return
+        }
+        SetTimer(tick, -260)
+    }
+    tick()
+}
+WinFinderLayout(R, B) {
+    global gWF
+    if (!IsSet(gWF) || !IsObject(gWF) || !gWF.g)
+        return
+    gWF.ed.GetPos(&ex)
+    iw := R - ex
+    gWF.ed.Move(, , iw)
+    gWF.lv.GetPos(, &ly)
+    gWF.hn.GetPos(, , , &hh)
+    hy := B - hh
+    gWF.lv.Move(, , iw, Max(80, hy - 6 - ly))
+    gWF.hn.Move(, hy, iw)
+    rc := Buffer(16, 0)
+    DllCall("GetClientRect", "Ptr", gWF.lv.Hwnd, "Ptr", rc)
+    sc := A_ScreenDPI / 96, cw := NumGet(rc, 8, "Int")
+    wP := Round(150 * sc), wD := Round(170 * sc), wJ := Round(28 * sc)
+    gWF.lv.ModifyCol(1, Max(Round(150 * sc), cw - wP - wD - wJ - 4)), gWF.lv.ModifyCol(2, wP), gWF.lv.ModifyCol(3, wD)
+    gWF.lv.ModifyCol(4, wJ " Center")
+}
+
+; F5 in einem Fenster der Claude-App laedt die ganze App neu, alle Fenster springen dabei auf den
+; Hauptbildschirm (Henning 02.12., gemeint war der Browser). Deshalb erst nachfragen. Nur F5 und
+; Strg+F5; ob Strg+R ebenso neu laedt, ist nicht geprueft.
+ApplyClaudeF5() {
+    st := (CONF["ClaudeF5Ask"] && CONF["ClaudeCode"]) ? "On" : "Off"
+    HotIf(ClaudeAppActive)                                      ; dieselbe Funktion: sonst legt jedes
+    try Hotkey("$F5", ClaudeF5Ask, st)
+    try Hotkey("$^F5", ClaudeF5Ask, st)
+    HotIf()
+}
+ClaudeAppActive(*) => WinActive("ahk_exe claude.exe")         ; Umschalten eine neue Variante an
+ClaudeF5Ask(hk) {
+    h := WinExist("A")
+    if (MsgBox(T("claude.f5ask"), "DeskTabs", "YesNo Icon? Default2 Owner" h) != "Yes")
+        return
+    try WinActivate("ahk_id " h)
+    try WinWaitActive("ahk_id " h, , 1)
+    Send(InStr(hk, "^") ? "^{F5}" : "{F5}")
+}
+; Spalte (0-basiert) unter der Maus in einer ListView, -1 = keine (LVM_SUBITEMHITTEST)
+LVHitSub(lv) {
+    pt := Buffer(8, 0)
+    DllCall("GetCursorPos", "Ptr", pt)
+    DllCall("ScreenToClient", "Ptr", lv.Hwnd, "Ptr", pt)
+    hi := Buffer(24, 0)
+    NumPut("Int", NumGet(pt, 0, "Int"), "Int", NumGet(pt, 4, "Int"), hi, 0)
+    if (SendMessage(0x1039, 0, hi.Ptr, lv.Hwnd) < 0)
+        return -1
+    return NumGet(hi, 16, "Int")
+}
+; Anzeigereihenfolge der Spalten (0-basierte Spaltennummern)
+LVColOrder(lv, order) {
+    co := Buffer(order.Length * 4)
+    for i, v in order
+        NumPut("Int", v, co, (i - 1) * 4)
+    SendMessage(0x103A, order.Length, co.Ptr, lv.Hwnd)          ; LVM_SETCOLUMNORDERARRAY
+}
 ApplyChatStarter() {
     st := (CONF["ChatStarter"] && CONF["ClaudeCode"]) ? "On" : "Off"
     try Hotkey("^!Numpad0", ChatStarter, st)
@@ -8924,12 +9457,9 @@ ChatAgo(ms) {
         return T("cs.yesterday") ", " FormatTime(lt, "HH:mm")
     return FormatTime(lt, "dd.MM.yy")
 }
-ChatStarter(*) {
+ChatStarter(*) => SearchWin(2)
+ChatStarterBuild(g) {
     global gCS
-    if (IsSet(gCS) && IsObject(gCS) && gCS.g) {
-        try WinActivate("ahk_id " gCS.g.Hwnd)
-        return
-    }
     all := ChatList(), folders := [], seenF := Map()
     for r in all
         r.st := ChatState(r.cli)
@@ -8943,27 +9473,23 @@ ChatStarter(*) {
     for nm in folders
         choices.Push(nm)
     choices.Push(T("cs.folder.none"))
-    g := Gui("+AlwaysOnTop -MinimizeBox +Resize +MinSize560x320", T("cs.title"))
-    g.SetFont("s10", "Segoe UI")
-    g.MarginX := 12, g.MarginY := 10
-    ed := g.Add("Edit", "w820")
-    dd := g.Add("DropDownList", "w260 r20 Choose1", choices)
+    g.SetFont("s10 cDefault", "Segoe UI")
+    ed := g.Add("Edit", "Section w840")
+    dd := g.Add("DropDownList", "xs w260 r20 Choose1", choices)
     cbO := g.Add("CheckBox", "x+18 yp+4", T("cs.onlyopen"))
     cbW := g.Add("CheckBox", "x+18 yp", T("cs.onlywait"))
-    lv := g.Add("ListView", "xm w820 r16 -Multi NoSort +LV0x10000"                          ; LVS_EX_DOUBLEBUFFER
-        , [T("cs.col.title"), "", T("cs.col.folder"), T("cs.col.open"), T("cs.col.time")])
+    lv := g.Add("ListView", "xs w840 r16 -Multi NoSort +0x40 +LV0x10000"                          ; LVS_EX_DOUBLEBUFFER
+        , [T("cs.col.title"), "", T("cs.col.folder"), T("cs.col.open"), T("cs.col.time"), ""])
     g.SetFont("s9 c404040")
-    sm := g.Add("Text", "xm w820 r1 -Wrap", "")
+    sm := g.Add("Text", "xs w840 r1 -Wrap", "")
     g.SetFont("s9 c808080")
-    hn := g.Add("Text", "xm w820", T("cs.hint"))
+    hn := g.Add("Text", "xs w840", T("cs.hint"))
     gCS := {g: g, ed: ed, dd: dd, cbO: cbO, cbW: cbW, lv: lv, sm: sm, hn: hn, all: all, shown: []
         , open: ChatOpenMap(), folders: folders, sortCol: 0, sortDesc: true}
     lv.SetImageList(ChatIconList(), 1)
     lv.OnNotify(-12, ChatStarterDraw)                           ; NM_CUSTOMDRAW: Farben je Instanz und Status
-    co := Buffer(20)
-    for i, v in [1, 0, 2, 3, 4]                                 ; Status-Punkt vor dem Titel anzeigen
-        NumPut("Int", v, co, (i - 1) * 4)
-    SendMessage(0x103A, 5, co.Ptr, lv.Hwnd)                          ; LVM_SETCOLUMNORDERARRAY
+    LVColOrder(lv, [5, 1, 0, 2, 3, 4])                          ; Sprungpfeil, Status-Punkt, dann der Titel
+    lv.OnEvent("Click", (l, row) => (row && LVHitSub(l) = 5) ? ChatStarterGo(GetKeyState("Ctrl"), row) : 0)
     ed.OnEvent("Change", (*) => ChatStarterFill())
     dd.OnEvent("Change", (*) => ChatStarterFill())
     cbO.OnEvent("Click", (*) => ChatStarterFill())
@@ -8971,56 +9497,14 @@ ChatStarter(*) {
     lv.OnEvent("DoubleClick", (*) => ChatStarterGo(GetKeyState("Ctrl")))
     lv.OnEvent("ColClick", ChatStarterSort)
     lv.OnEvent("ItemFocus", (*) => ChatStarterSum())
-    g.OnEvent("Size", ChatStarterLayout)
-    g.OnEvent("Close", (*) => ChatStarterClose())
-    g.OnEvent("Escape", (*) => ChatStarterClose())
     ChatStarterFill()
-    g.Show("Hide AutoSize Center")
-    pos := ""
-    try pos := IniRead(CONF["IniPath"], "ChatStarter", "Pos", "")
-    if (RegExMatch(pos, "^(-?\d+),(-?\d+),(\d+),(\d+)$", &m)
-        && DllCall("MonitorFromPoint", "Int64", ((Integer(m[2]) + 20) << 32) | ((Integer(m[1]) + Integer(m[3]) // 2) & 0xFFFFFFFF), "UInt", 0, "Ptr"))
-        WinMove(Integer(m[1]), Integer(m[2]), Integer(m[3]), Integer(m[4]), g.Hwnd)    ; gemerkte Lage, wenn sichtbar
-    g.Show()
-    ed.Focus()
-    static keysOn := false
-    if (!keysOn) {
-        keysOn := true
-        HotIf((*) => ChatStarterActive())
-        for k in ["Enter", "NumpadEnter"] {
-            Hotkey(k, (*) => ChatStarterGo(false))
-            Hotkey("^" k, (*) => ChatStarterGo(true))
-        }
-        Hotkey("Up", (*) => ChatStarterStep(-1))
-        Hotkey("Down", (*) => ChatStarterStep(1))
-        Hotkey("PgUp", (*) => ChatStarterStep(-10))
-        Hotkey("PgDn", (*) => ChatStarterStep(10))
-        HotIf()
-        OnMessage(0x6, ChatStarterActivate)                     ; WM_ACTIVATE: Klick daneben schliesst
-    }
 }
 ChatStarterActive() {
-    global gCS
-    return IsSet(gCS) && IsObject(gCS) && gCS.g && WinActive("ahk_id " gCS.g.Hwnd)
+    global gSW, gCS
+    return IsSet(gSW) && IsObject(gSW) && gSW.g && gSW.tabs.Value = 2 && gSW.built.Has(2) && WinActive("ahk_id " gSW.g.Hwnd)
 }
-ChatStarterActivate(wp, lp, msg, hwnd) {
-    global gCS
-    if (IsSet(gCS) && IsObject(gCS) && gCS.g && hwnd = gCS.g.Hwnd && !(wp & 0xFFFF))
-        SetTimer(ChatStarterClose, -1)
-}
-ChatStarterClose(*) {
-    global gCS
-    if (IsSet(gCS) && IsObject(gCS) && gCS.g) {
-        g := gCS.g, gCS.g := 0
-        try {                                                   ; Lage und Groesse fuer das naechste Mal
-            if (!DllCall("IsIconic", "Ptr", g.Hwnd) && !DllCall("IsZoomed", "Ptr", g.Hwnd)) {
-                WinGetPos(&x, &y, &w, &h, g.Hwnd)
-                IniWrite(x "," y "," w "," h, CONF["IniPath"], "ChatStarter", "Pos")
-            }
-        }
-        try g.Destroy()
-    }
-}
+ChatStarterActivate(wp, lp, msg, hwnd) => SearchActivate(wp, lp, msg, hwnd)
+ChatStarterClose(*) => SearchClose()
 ChatStarterFill() {
     global gCS
     words := StrSplit(Trim(gCS.ed.Value), " ", " `t")
@@ -9070,7 +9554,7 @@ ChatStarterFill() {
             name := "★ " name
         dk := gCS.open.Has(r.inst "|" r.title) ? "● " gCS.open[r.inst "|" r.title] : (r.col ? T("cs.column", r.col) : "")
         lv.Add((gCS.shown.Length = 1 ? "Select Focus " : "") "Icon" ico, name
-            , (r.st = "w" || r.st = "q" || r.st = "r") ? "●" : "", r.grp, dk, ChatAgo(r.t))
+            , (r.st = "w" || r.st = "q" || r.st = "r") ? "●" : "", r.grp, dk, ChatAgo(r.t), "➜")
         if (gCS.shown.Length >= 400)
             break
     }
@@ -9111,6 +9595,8 @@ ChatStarterDraw(ctl, lp) {
             r := gCS.shown[i]
             if (sub = 0)                                        ; Titel: A Claude-Orange, B Blau (BGR)
                 c := r.inst = "" ? 0x3D62C8 : 0xC86A2C
+            else if (sub = 5)                                   ; Sprungpfeil
+                c := 0x1A7AFF
             else if (sub = 1)                                   ; Status wie die Punkte der Leiste
                 c := r.st = "w" ? 0x2B2BE0 : r.st = "q" ? 0x1E6AF0 : 0xA0A0A0
             else
@@ -9198,6 +9684,8 @@ ChatSortKey(r, col) {
 }
 ChatStarterSort(lv, col) {
     global gCS
+    if (col = 6)
+        return
     if (gCS.sortCol = col)
         gCS.sortDesc := !gCS.sortDesc
     else                                                        ; Status, Offen, Zuletzt: Groesstes zuerst
@@ -9218,29 +9706,33 @@ ChatStarterSum() {
     }
     gCS.sm.Value := txt
 }
-ChatStarterLayout(g, mm, w, h) {
+ChatStarterLayout(R, B) {
     global gCS
-    if (mm = -1 || !IsSet(gCS) || !IsObject(gCS) || !gCS.g)
+    if (!IsSet(gCS) || !IsObject(gCS) || !gCS.g)
         return
-    mx := g.MarginX, my := g.MarginY, iw := w - 2 * mx
+    gCS.ed.GetPos(&ex)
+    iw := R - ex
     gCS.ed.Move(, , iw)
     gCS.lv.GetPos(, &ly)
     gCS.hn.GetPos(, , , &hh), gCS.sm.GetPos(, , , &sh)
-    hy := h - my - hh, sy := hy - 4 - sh
+    hy := B - hh, sy := hy - 4 - sh
     gCS.lv.Move(, , iw, Max(80, sy - 6 - ly))
     gCS.sm.Move(, sy, iw), gCS.hn.Move(, hy, iw)
     rc := Buffer(16, 0)
     DllCall("GetClientRect", "Ptr", gCS.lv.Hwnd, "Ptr", rc)
     sc := A_ScreenDPI / 96, cw := NumGet(rc, 8, "Int")
-    wS := Round(26 * sc), wF := Round(180 * sc), wO := Round(130 * sc), wT := Round(100 * sc)
-    gCS.lv.ModifyCol(1, Max(Round(150 * sc), cw - wS - wF - wO - wT - 4))
+    wS := Round(26 * sc), wF := Round(180 * sc), wO := Round(130 * sc), wT := Round(100 * sc), wJ := Round(28 * sc)
+    gCS.lv.ModifyCol(1, Max(Round(150 * sc), cw - wS - wF - wO - wT - wJ - 4))
+    gCS.lv.ModifyCol(6, wJ " Center")
     gCS.lv.ModifyCol(2, wS), gCS.lv.ModifyCol(3, wF), gCS.lv.ModifyCol(4, wO), gCS.lv.ModifyCol(5, wT)
 }
 ; Eine Bildliste fuer alle Aufrufe; Symbol 1 ist leer (Chats ohne Emoji)
+; Die Listen tragen LVS_SHAREIMAGELISTS (+0x40): sonst zerstoert Windows diese gemeinsame Bildliste
+; mit dem ersten geschlossenen Suchfenster, ab dem zweiten Oeffnen fehlten alle Symbole (02.12.)
 ChatIconList() {
     static il := 0
     if (!il) {
-        il := IL_Create(64, 32, false)
+        il := DllCall("comctl32\ImageList_Create", "Int", ListIconSize(), "Int", ListIconSize(), "UInt", 0x21, "Int", 64, "Int", 32, "Ptr")
         IL_Add(il, "HICON:" ChatEmojiIcon(""))
     }
     return il
@@ -9252,7 +9744,7 @@ ChatEmojiIcon(emo) {
     if (emo != "" && cache.Has(emo))
         return cache[emo]
     if (!sz)
-        sz := SysGet(49)                                        ; SM_CXSMICON: Groesse der Listensymbole
+        sz := ListIconSize()
     first := false
     hdc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
     bi := Buffer(40, 0)
@@ -9320,11 +9812,12 @@ ChatStarterStep(d) {
     gCS.lv.Modify(0, "-Select")
     gCS.lv.Modify(row, "Select Focus Vis")
 }
-ChatStarterGo(win) {
+ChatStarterGo(win, row := 0) {
     global gCS
     if (!gCS.shown.Length)
         return
-    row := gCS.lv.GetNext(0)
+    if (!row)
+        row := gCS.lv.GetNext(0)
     r := gCS.shown[row ? row : 1]
     ChatStarterClose()
     ChatOpen(r, win)
@@ -9332,10 +9825,10 @@ ChatStarterGo(win) {
 ; Ein Claude-Fenster dieser Instanz mit genau diesem Titel (ausgedockter Chat oder Hauptfenster)
 ChatFindWin(title, inst) {
     dhw := A_DetectHiddenWindows
-    DetectHiddenWindows(false)
-    hit := 0
+    DetectHiddenWindows(true)                                   ; Fenster anderer Desktops gelten als versteckt
+    hit := 0                                                    ; (cloaked): sonst nie gefunden (Henning 02.12.)
     try for h in WinGetList("ahk_exe claude.exe")
-        if (WinGetTitle("ahk_id " h) == title && ClaudeInstance(h) = inst) {
+        if ((WinGetStyle("ahk_id " h) & 0x10000000) && WinGetTitle("ahk_id " h) == title && ClaudeInstance(h) = inst) {
             hit := h
             break
         }
@@ -9343,10 +9836,14 @@ ChatFindWin(title, inst) {
     return hit
 }
 ChatOpen(r, win) {
-    if (h := ChatFindWin(r.title, r.inst)) {                    ; schon als eigenes Fenster offen
+    if (h := ChatFindWin(r.title, r.inst)) {                    ; schon als eigenes Fenster offen: hinwechseln
+        d := PinState(h) ? -2 : VD("GetWindowDesktopNumber", "Ptr", h, "Int")
+        if (d >= 0 && d != GetCurrentDesktop())
+            SwitchToDesktop(d)
         if (DllCall("IsIconic", "Ptr", h))
             DllCall("ShowWindow", "Ptr", h, "Int", 9)
         try WinActivate("ahk_id " h)
+        SetTimer(WinFinderFlash.Bind(h), -450)                  ; zeigen, welches Fenster es ist
         return
     }
     if (!win && r.inst = "") {
@@ -9367,14 +9864,18 @@ ChatTip(txt) {
 }
 ; Seitenleiste des Hauptfensters: "Weitere Optionen fuer <Titel>" > "Oeffnen in" > "Neues Fenster"
 ChatOpenViaMenu(r) {
-    main := 0
-    try for h in WinGetList("ahk_exe claude.exe")
-        if (ClaudeIsMain(h) && ClaudeInstance(h) = r.inst) {
+    main := 0, dhw := A_DetectHiddenWindows
+    DetectHiddenWindows(true)                                   ; Hauptfenster auf einem anderen Desktop gilt als
+    try for h in WinGetList("ahk_exe claude.exe")               ; versteckt (cloaked): sonst nie gefunden (02.12.)
+        if ((WinGetStyle("ahk_id " h) & 0x10000000) && ClaudeIsMain(h) && ClaudeInstance(h) = r.inst) {
             main := h
             break
         }
-    if (!main)
+    DetectHiddenWindows(dhw)
+    if (!main) {
+        try FileAppend(Format("[{1}] Chat-Starter: kein Hauptfenster der Instanz ({2})`n", A_Now, r.title), A_ScriptDir "\_error.log")
         return false
+    }
     static uia := 0
     btn := 0, el := 0, ok := false
     try {
