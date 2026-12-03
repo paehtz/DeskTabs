@@ -1,6 +1,16 @@
 # DeskTabs: what's new
 <!-- One section "## x.y.z" per version with short points "- ...". Each point says what users can now do or what works better, and where to find it; the key phrase at the start in **bold**. DeskTabs shows the sections after an update (newest first, all skipped versions). -->
 
+## 1.1.26
+- **Find windows and Claude chats:** Ctrl + Alt + Numpad Plus opens a search window with every open window on every desktop, with program icon, program and desktop. Type to filter; click the arrow ➜ or press Enter to go to the window, Ctrl + Enter brings it to the current desktop. A frame then blinks briefly around the window and its taskbar button, so you see at once which screen it is on. Also under *More settings* › *Find window*.
+- **Find and open Claude chats:** With Claude app features on, Ctrl + Alt + Numpad 0 opens the same window on the *Claude chats* tab: all chats, most recently used first, with a colour icon, status dot, sidebar folder and the desktop where a chat is open. Filter by folder, by open chats or by chats waiting for you; click a column header to sort. Enter opens the chat, Ctrl + Enter as its own window without pushing another chat out of the main window. If a chat is already open, DeskTabs goes there. The bottom line shows a summary of its last step. The window remembers its size and position.
+- **Main window stays when spreading:** If a Claude main window is in front when you spread chats over the screens, it stays maximized on its screen and the chats go to the other screens.
+- **More room when spreading:** If not all chats fit side by side, DeskTabs first uses one more, narrower column on the side screens before stacking windows.
+- **No accidental reload of the Claude app:** F5 reloads all windows of the Claude app, and they jump from their desktops to the main screen. DeskTabs now asks first. Can be turned off under *More settings*.
+- **Logos on the active tab:** Logos with inner detail or their own tile that stand out too little from the filled active tab now sit unchanged on a light plate instead of a single-colour shape.
+- **Evenly sized chats:** A widget embedded in a chat made DeskTabs think a side browser was open, and the chat got double width when arranging. Fixed.
+- **Fewer false alarms:** DeskTabs is now built with AutoHotkey 2.0.33, which virus scanners flag less often.
+
 ## 1.1.25
 - **Window zones by keyboard and dragging:** Ctrl + Alt + Numpad puts the active window into a zone of its screen, pressing the same key again steps to the next width. Drag a window with Ctrl + Alt held and DeskTabs shows the target zone and drops it there. Ctrl + Alt + PgDn minimizes, Ctrl + Alt + PgUp brings it back. Set the zones per key under *More settings* › *Window zones*: click and edit steps, drag them between keys, and the window measures the values for you when you size it or another window (whole percent with Ctrl).
 - **Survives Explorer restarts:** if Windows Explorer restarted (crash, Task Manager, some updates), DeskTabs froze and stopped responding, shortcuts included. Now the bar simply keeps running.
