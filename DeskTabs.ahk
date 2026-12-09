@@ -110,6 +110,7 @@ global CONF := Map(
     "ShowFix",        1,       ; 1 = neue Fenster, die Windows nicht ausblendet, einmal hierher und zurueck schieben
     "WinFinder",      1,       ; 1 = Strg+Alt+Ziffernblock-Plus oeffnet die Fenstersuche
     "ClaudeF5Ask",    1,       ; 1 = F5 in einem Claude-Fenster erst nach Rueckfrage (laedt sonst die ganze App neu)
+    "ClaudePaneIcons", 1,      ; 1 = Artefakt-, Browser- und Dokumentfenster der Claude-App mit eigenem Taskleisten-Symbol
     "ChatStarter",    1,       ; 1 = Strg+Alt+Ziffernblock 0 oeffnet die Chat-Suche (nur mit Claude-App-Funktionen)
     "SnapKeys",       1,       ; 1 = Strg+Alt+Ziffernblock legt das aktive Fenster in einen Bereich (Stufen: [Snap] in settings.ini)
     "SnapDrag",       1,       ; 1 = Fenster mit Strg+Alt ziehen zeigt den Zielbereich und legt es dort ab (Drag'n'Go)
@@ -1747,6 +1748,7 @@ global LANG_DE := Map(
     "menu.dockstart", "Links vom Start-Knopf andocken",
     "menu.chatstarter", "Chat-Suche mit Strg+Alt+Ziffernblock 0",
     "menu.claudef5", "F5 in Claude nur nach Rückfrage",
+    "menu.paneicons", "Artefakte, Browser und Dokumente in der Taskleiste kennzeichnen",
     "claude.f5ask", "F5 lädt die ganze Claude-App neu. Alle Fenster springen dabei von ihren Desktops auf den Hauptbildschirm.`n`nClaude-App wirklich neu laden?",
     "cs.title", "Claude-Chat öffnen",
     "cs.hint", "➜ oder Enter: öffnen     Strg+Enter: als eigenes Fenster     #ordner im Suchfeld: nach Ordner filtern     Klick auf Spaltenkopf: sortieren     Esc: schließen",
@@ -2157,6 +2159,7 @@ global LANG_EN := Map(
     "menu.dockstart", "Dock left of the Start button",
     "menu.chatstarter", "Chat search with Ctrl+Alt+Numpad 0",
     "menu.claudef5", "Ask before F5 in Claude",
+    "menu.paneicons", "Mark artifacts, browser and documents in the taskbar",
     "claude.f5ask", "F5 reloads the whole Claude app. All its windows jump from their desktops to the main screen.`n`nReally reload the Claude app?",
     "cs.title", "Open Claude chat",
     "cs.hint", "➜ or Enter: open     Ctrl+Enter: as its own window     #folder in the search box: filter by folder     Click a column header: sort     Esc: close",
@@ -2575,6 +2578,7 @@ Main() {
     InitSwitchWatch()                        ; Windows-Tastenkuerzel fuer Wechsel mitbekommen
     ApplyCalmSwitch()                        ; ggf. Strg+Win+Pfeil selbst uebernehmen (ohne Animation)
     SetTimer(DockWatch, 2000)                ; Start-Knopf wandert mit der Zahl der Taskleisten-Symbole
+    SetTimer(ClaudePaneIconTick, 4000)       ; Artefakt-, Browser- und Dokumentfenster der Claude-App kennzeichnen
     InitShowWatch()                          ; neue Fenster, die Windows nicht richtig ausblendet, einsortieren
     InitExplorerWatch()                      ; Explorer neu gestartet: kurz stillhalten, dann neu anmelden und aufbauen
     SetTimer(CleanStaleHooks, 600000)        ; liegengebliebene Hook-Prozesse wegraeumen
@@ -2622,7 +2626,7 @@ ApplyIniOverrides() {
     v := IniRead(CONF["IniPath"], "View", "HotkeyMod", "")
     if (v != "" && RegExMatch(v, "^[\^+!#]{1,4}$"))
         CONF["HotkeyMod"] := v
-    for key in ["ShowIndex", "ColorCoding", "SnapToTaskbar", "TimeLog", "UpdateCheck", "ShowDividers", "ShowIcons", "Hotkeys", "ActiveBold", "ActiveShadow", "SwitchAlert", "AttentionDot", "DragToTab", "RestoreZOrder", "ClaudeCode", "QuietFlash", "CalmSwitch", "Snow", "DockStart", "SnapKeys", "SnapDrag", "ChatStarter", "ShowFix", "WinFinder", "ClaudeF5Ask"] {
+    for key in ["ShowIndex", "ColorCoding", "SnapToTaskbar", "TimeLog", "UpdateCheck", "ShowDividers", "ShowIcons", "Hotkeys", "ActiveBold", "ActiveShadow", "SwitchAlert", "AttentionDot", "DragToTab", "RestoreZOrder", "ClaudeCode", "QuietFlash", "CalmSwitch", "Snow", "DockStart", "SnapKeys", "SnapDrag", "ChatStarter", "ShowFix", "WinFinder", "ClaudeF5Ask", "ClaudePaneIcons"] {
         v := IniRead(CONF["IniPath"], "View", key, "")
         if (v = "0" || v = "1" || (key = "Snow" && v = "2"))
             CONF[key] := Integer(v)
@@ -4162,6 +4166,11 @@ FillSettingsMenu(m) {
     xm.Add(T("menu.claudecode"), ToggleView.Bind("ClaudeCode"))
     if (CONF["ClaudeCode"])
         xm.Check(T("menu.claudecode"))
+    xm.Add(T("menu.paneicons"), ToggleView.Bind("ClaudePaneIcons"))
+    if (CONF["ClaudePaneIcons"])
+        xm.Check(T("menu.paneicons"))
+    if (!CONF["ClaudeCode"])
+        xm.Disable(T("menu.paneicons"))
     xm.Add(T("menu.claudef5"), ToggleView.Bind("ClaudeF5Ask"))
     if (CONF["ClaudeF5Ask"])
         xm.Check(T("menu.claudef5"))
@@ -8692,6 +8701,18 @@ SpreadWins(wins, &mc := 0, tag := "", panes := 0, num := -1, keep := 0) {
                     sides.Push(mo)
             for it in items
                 (solo.Length < sides.Length && ClaudeSidePane(it.h) ? solo : rest).Push(it)
+            ; Einen ganzen Bildschirm gibt es nur, solange die uebrigen Chats auf den uebrigen
+            ; Bildschirmen nebeneinander passen (Henning 09.12.: Chat mit Artefakt bekam links
+            ; einen Bildschirm, die anderen stapelten sich auf dem Hauptbildschirm)
+            while (solo.Length) {
+                capR := 0
+                for mo in mons
+                    if (!SpreadIsSide(mo, sides, solo.Length))
+                        capR += mo.capS
+                if (capR >= items.Length - solo.Length)
+                    break
+                rest.Push(solo.Pop())
+            }
             if (solo.Length) {
                 for i, it in solo {
                     mo := sides[i], mo.solo := true, mc++
@@ -8724,7 +8745,7 @@ SpreadWins(wins, &mc := 0, tag := "", panes := 0, num := -1, keep := 0) {
                         pick := mo
                 for mo in mons
                     if (mo != pick)
-                        capRest += mo.cap
+                        capRest += mo.capS                      ; auch mit schmaleren Spalten: kein Stapeln
                 if (pick && capRest >= items.Length - solo.Length) {
                     DllCall("ShowWindow", "Ptr", p, "Int", 9)   ; SW_RESTORE, damit es den Bildschirm wechseln kann
                     PlaceFrame(p, pick.l, pick.t, pick.r, pick.b)
@@ -8793,6 +8814,13 @@ SpreadWins(wins, &mc := 0, tag := "", panes := 0, num := -1, keep := 0) {
 }
 ; Bildschirme fuer SpreadWins: Hauptbildschirm, dann rechts daneben (von innen nach aussen),
 ; dann links daneben; je {l, t, r, b} (Arbeitsbereich) und cap (Spalten)
+; Ist mo einer der ersten n seitlichen Bildschirme (die an Chats mit Seitenbrowser gehen)?
+SpreadIsSide(mo, sides, n) {
+    Loop Min(n, sides.Length)
+        if (sides[A_Index] = mo)
+            return true
+    return false
+}
 SpreadMonitors() {
     all := []
     Loop MonitorGetCount() {
@@ -9376,6 +9404,130 @@ LVColOrder(lv, order) {
     for i, v in order
         NumPut("Int", v, co, (i - 1) * 4)
     SendMessage(0x103A, order.Length, co.Ptr, lv.Hwnd)          ; LVM_SETCOLUMNORDERARRAY
+}
+; ---------------------------------------------------------------------------------------------
+; Eigene Taskleisten-Symbole fuer Nebenfenster der Claude-App (Henning 09.12.): ausgedockte
+; Artefakte, Browser und Dokumente sehen in der Taskleiste sonst aus wie jeder Chat. Sie bekommen
+; ein Symbol in der Farbe ihrer Instanz (A Claude-Orange, B Blau) mit 🧩, 🌐 oder 📄 (WM_SETICON,
+; wie der Helfer fuer die blauen Symbole von B). Setzt die App ihr Symbol zurueck, setzt der
+; naechste Durchlauf es wieder.
+; ---------------------------------------------------------------------------------------------
+ClaudePaneIconTick() {
+    static done := Map()
+    if (!CONF["ClaudeCode"] || !CONF["ClaudePaneIcons"] || ExplorerQuiet())
+        return
+    for h, v in done.Clone()
+        if (!DllCall("IsWindow", "Ptr", h))
+            done.Delete(h)
+    dhw := A_DetectHiddenWindows
+    DetectHiddenWindows(true)
+    try for h in WinGetList("ahk_exe claude.exe") {
+        try {
+            if (!(WinGetStyle("ahk_id " h) & 0x10000000) || DllCall("GetWindow", "Ptr", h, "UInt", 4, "Ptr"))
+                continue
+            if (DllCall("IsHungAppWindow", "Ptr", h))
+                continue
+            kind := ClaudeWinKind(h)
+            if (kind = "")
+                continue
+            ico := ClaudeKindIcons(kind, ClaudeInstance(h) = "")
+            cur := 0                                            ; schon unser Symbol? Dann nichts tun
+            DllCall("SendMessageTimeoutW", "Ptr", h, "UInt", 0x7F, "Ptr", 1, "Ptr", 0, "UInt", 0x2, "UInt", 50, "Ptr*", &cur)
+            if (cur = ico.big)
+                continue
+            DllCall("SendMessageTimeoutW", "Ptr", h, "UInt", 0x80, "Ptr", 0, "Ptr", ico.small, "UInt", 0x2, "UInt", 100, "Ptr", 0)
+            DllCall("SendMessageTimeoutW", "Ptr", h, "UInt", 0x80, "Ptr", 1, "Ptr", ico.big, "UInt", 0x2, "UInt", 100, "Ptr", 0)
+            done[h] := kind
+        }
+    }
+    DetectHiddenWindows(dhw)
+}
+; Art eines Claude-Fensters: "art" Artefakte, "doc" ausgedocktes Dokument, "web" Browser, sonst ""
+ClaudeWinKind(h) {
+    ti := ""
+    try ti := WinGetTitle("ahk_id " h)
+    if (ti == "Artefakte" || ti == "Artifacts")
+        return "art"
+    if (ti = "" || ti == "Claude" || InStr(ti, "["))
+        return ""
+    if (!ClaudePaneWin(h))                                      ; erkennbar am Knopf "Im Sitzungsfenster oeffnen"
+        return ""
+    return RegExMatch(ti, "i)\.(md|markdown|txt|pdf|html?|json|csv|ya?ml|log|docx?|xlsx?)\b") ? "doc" : "web"
+}
+; Symbolpaar (klein und gross) je Art und Instanz, einmal gezeichnet und dann behalten
+ClaudeKindIcons(kind, instA) {
+    static cache := Map()
+    key := kind (instA ? "A" : "B")
+    if (cache.Has(key))
+        return cache[key]
+    emo := kind = "art" ? "🧩" : kind = "doc" ? "📄" : "🌐"
+    bg := instA ? 0xD97757 : 0x3B7DD8
+    return cache[key] := {small: BadgeIcon(emo, bg, SysGet(49)), big: BadgeIcon(emo, bg, Max(32, SysGet(11)))}
+}
+; Farbiges Plaettchen mit Emoji als HICON (Direct2D und DirectWrite, Farbschrift)
+BadgeIcon(emo, bg, sz) {
+    static d2 := 0, dw := 0, rt := 0, fmts := Map(), warm := false
+    if (!warm) {                                                ; das allererste Bild bleibt leer: einmal wegwerfen
+        warm := true
+        try DllCall("DestroyIcon", "Ptr", BadgeIcon(emo, bg, sz))
+    }
+    hdc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+    bi := Buffer(40, 0)
+    NumPut("UInt", 40, bi, 0), NumPut("Int", sz, bi, 4), NumPut("Int", -sz, bi, 8)
+    NumPut("UShort", 1, bi, 12), NumPut("UShort", 32, bi, 14)
+    bits := 0
+    hbm := DllCall("CreateDIBSection", "Ptr", hdc, "Ptr", bi, "UInt", 0, "Ptr*", &bits, "Ptr", 0, "UInt", 0, "Ptr")
+    old := DllCall("SelectObject", "Ptr", hdc, "Ptr", hbm, "Ptr")
+    try {
+        if (!d2) {
+            DllCall("LoadLibrary", "Str", "d2d1.dll", "Ptr")    ; fest laden: DllCall entlaedt sie sonst gleich wieder
+            DllCall("LoadLibrary", "Str", "dwrite.dll", "Ptr")
+            iid := Buffer(16)
+            DllCall("ole32\IIDFromString", "Str", "{06152247-6f50-465a-9245-118bfd3b6007}", "Ptr", iid)
+            DllCall("d2d1\D2D1CreateFactory", "Int", 0, "Ptr", iid, "Ptr", 0, "Ptr*", &d2, "HRESULT")
+            DllCall("ole32\IIDFromString", "Str", "{b859ee5a-d838-4b5b-a2e8-1adc7d93db48}", "Ptr", iid)
+            DllCall("dwrite\DWriteCreateFactory", "Int", 0, "Ptr", iid, "Ptr*", &dw, "HRESULT")
+            pr := Buffer(28, 0)
+            NumPut("UInt", 87, pr, 4), NumPut("UInt", 1, pr, 8)  ; B8G8R8A8, vormultipliziertes Alpha
+            ComCall(16, d2, "Ptr", pr, "Ptr*", &rt)              ; CreateDCRenderTarget
+            ComCall(51, rt, "Float", 96.0, "Float", 96.0)        ; SetDpi: 1 DIP = 1 Pixel
+        }
+        if (!fmts.Has(sz)) {
+            fmt := 0
+            ComCall(15, dw, "Str", "Segoe UI Emoji", "Ptr", 0, "Int", 400, "Int", 0, "Int", 5
+                , "Float", sz * 0.6, "Str", "de-de", "Ptr*", &fmt)                               ; CreateTextFormat
+            ComCall(3, fmt, "Int", 2), ComCall(4, fmt, "Int", 2)                                 ; zentriert
+            fmts[sz] := fmt
+        }
+        {
+            rc := Buffer(16, 0), NumPut("Int", sz, rc, 8), NumPut("Int", sz, rc, 12)
+            ComCall(57, rt, "Ptr", hdc, "Ptr", rc)                                              ; BindDC
+            col := Buffer(16, 0)
+            NumPut("Float", ((bg >> 16) & 0xFF) / 255, "Float", ((bg >> 8) & 0xFF) / 255, "Float", (bg & 0xFF) / 255, "Float", 1.0, col)
+            br := 0, wb := 0
+            ComCall(8, rt, "Ptr", col, "Ptr", 0, "Ptr*", &br)                                   ; Flaeche
+            NumPut("Float", 1.0, "Float", 1.0, "Float", 1.0, "Float", 1.0, col)
+            ComCall(8, rt, "Ptr", col, "Ptr", 0, "Ptr*", &wb)                                   ; fuer DrawText
+            ComCall(48, rt)                                                                     ; BeginDraw
+            ComCall(47, rt, "Ptr", Buffer(16, 0))                                               ; Clear: durchsichtig
+            rr := Buffer(24, 0), m := sz * 0.04
+            NumPut("Float", m, "Float", m, "Float", sz - m, "Float", sz - m, "Float", sz * 0.22, "Float", sz * 0.22, rr)
+            ComCall(19, rt, "Ptr", rr, "Ptr", br)                                               ; FillRoundedRectangle
+            lr := Buffer(16, 0), NumPut("Float", sz, lr, 8), NumPut("Float", sz, lr, 12)
+            ComCall(27, rt, "Str", emo, "UInt", StrLen(emo), "Ptr", fmts[sz], "Ptr", lr, "Ptr", wb
+                , "Int", 4, "Int", 0)                                                           ; DrawText, Farbschrift
+            ComCall(49, rt, "Ptr", 0, "Ptr", 0)                                                 ; EndDraw
+            ObjRelease(br), ObjRelease(wb)
+        }
+    }
+    DllCall("SelectObject", "Ptr", hdc, "Ptr", old)
+    DllCall("DeleteDC", "Ptr", hdc)
+    mask := DllCall("CreateBitmap", "Int", sz, "Int", sz, "UInt", 1, "UInt", 1, "Ptr", 0, "Ptr")
+    ii := Buffer(32, 0)
+    NumPut("Int", 1, ii, 0), NumPut("Ptr", mask, ii, 16), NumPut("Ptr", hbm, ii, 24)
+    hic := DllCall("CreateIconIndirect", "Ptr", ii, "Ptr")
+    DllCall("DeleteObject", "Ptr", mask), DllCall("DeleteObject", "Ptr", hbm)
+    return hic
 }
 ApplyChatStarter() {
     st := (CONF["ChatStarter"] && CONF["ClaudeCode"]) ? "On" : "Off"
