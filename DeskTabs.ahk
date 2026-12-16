@@ -8302,14 +8302,72 @@ ClaudeTag(desk, num := -1) {
             best := k, bn := n
     return best != "" ? best : desk
 }
-; alle Chat-Fenster der Claude-App mit [tag] im Titel, auf allen Desktops
+; Ausgedocktes Artefakt-Fenster der Claude-App (heisst immer nur "Artefakte")
+ClaudeIsArt(ti) => (ti == "Artefakte" || ti == "Artifacts")
+; Projektkuerzel eines Artefakt-Fensters (Henning 11.12.: nach dem Neustart der App lagen sie alle
+; auf einem Desktop). Die App notiert in session-popouts.json je Artefakt-Fenster den Chat, aus
+; dem es kam, und den Titel des Artefakts. Kuerzel: aus dem Artefakt-Titel ("[Hain] ..."), sonst aus
+; dem Titel des Chats. Haben alle Artefakt-Fenster der Instanz dasselbe Kuerzel, gilt es fuer jedes;
+; sonst entscheidet die gespeicherte Fensterlage, und ist die nicht eindeutig, bleibt es "".
+ClaudeArtTag(h) {
+    list := ClaudeArtEntries(ClaudeInstance(h))
+    tags := Map()
+    for e in list
+        if (e.tag != "")
+            tags[e.tag] := true
+    if (tags.Count = 1)
+        for t1 in tags
+            return t1
+    if (tags.Count = 0)
+        return ""
+    wp := Buffer(44, 0), NumPut("UInt", 44, wp, 0)
+    if (!DllCall("GetWindowPlacement", "Ptr", h, "Ptr", wp))
+        return ""
+    l := NumGet(wp, 28, "Int"), tp := NumGet(wp, 32, "Int"), w := NumGet(wp, 36, "Int") - l, hh := NumGet(wp, 40, "Int") - tp
+    best := "", bd := 1 << 30, second := 1 << 30
+    for e in list {
+        dd := Abs(e.x - l) + Abs(e.y - tp) + Abs(e.w - w) + Abs(e.h - hh)
+        if (dd < bd)
+            second := bd, bd := dd, best := e.tag
+        else if (dd < second)
+            second := dd
+    }
+    return (bd < 40 && second - bd > 20) ? best : ""
+}
+; Artefakt-Fenster laut session-popouts.json einer Instanz: [{tag, x, y, w, h}], je Datei nur nach Aenderung
+ClaudeArtEntries(inst) {
+    static cache := Map()
+    f := (inst = "" ? EnvGet("APPDATA") "\Claude" : inst) "\session-popouts.json", mt := ""
+    try mt := FileGetTime(f, "M")
+    if (cache.Has(f) && cache[f].mt = mt)
+        return cache[f].v
+    out := [], txt := ""
+    try txt := FileRead(f, "UTF-8")
+    titles := Map()                                             ; Chat-Titel je Sitzung
+    try for r in ChatList()
+        titles[r.sid] := r.title
+    pos := 1
+    try while (pos := RegExMatch(txt, '"kind":"pane","key":"\[\\"(local_[^\\"]+)\\",\\"artifact#[^\\"]*\\"\]","view":"((?:[^"\\]++|\\.)*+)","frame":\{"bounds":\{"x":(-?\d+),"y":(-?\d+),"width":(\d+),"height":(\d+)', &m, pos)) {
+        pos += m.Len
+        view := JsonUnescape(m[2]), tag := ""
+        if (RegExMatch(view, '"slug":"((?:[^"\\]++|\\.)*+)"', &sl) && RegExMatch(JsonUnescape(sl[1]), "\[([^\]]+)\]", &tm))
+            tag := tm[1]
+        else if (titles.Has(m[1]) && RegExMatch(titles[m[1]], "\[([^\]]+)\]", &tm))
+            tag := tm[1]
+        out.Push({tag: tag, x: Integer(m[3]), y: Integer(m[4]), w: Integer(m[5]), h: Integer(m[6])})
+    }
+    cache[f] := {mt: mt, v: out}
+    return out
+}
+; alle Chat-Fenster der Claude-App mit [tag] im Titel, auf allen Desktops (dazu passende Artefakte)
 ClaudeWins(tag) {
     out := [], dhw := A_DetectHiddenWindows
     DetectHiddenWindows(true)
     try for h in WinGetList("ahk_exe claude.exe") {
         if (!(WinGetStyle(h) & 0x10000000) || DllCall("GetWindow", "Ptr", h, "UInt", 4, "Ptr"))
             continue                                                ; unsichtbar oder Unterfenster
-        if (InStr(WinGetTitle(h), "[" tag "]"))
+        ti := WinGetTitle(h)
+        if (InStr(ti, "[" tag "]") || (ClaudeIsArt(ti) && ClaudeArtTag(h) = tag))
             out.Push(h)
     }
     DetectHiddenWindows(dhw)
@@ -8483,14 +8541,24 @@ ClaudeSidePane(h) {
     return false
 }
 ; Desktop zu einem Kuerzel (oder Desktop-Namen); -1 = keiner
+; Erst Desktop-Namen und fest hinterlegte Kuerzel, erst danach die geschaetzten (aus den Chats bzw.
+; gespeicherten Anordnungen eines Desktops ohne Kuerzel): sonst gewann ein frueherer Desktop mit
+; alten Hain-Chats in einer Anordnung gegen BauPunkt Hain (Henning 11.12.)
 ClaudeDeskFor(tag) {
     Loop GetDesktopCount() {
-        nm := GetDesktopNameRaw(A_Index - 1)
+        di := A_Index - 1                                       ; merken: A_Index zaehlt gleich die Kuerzel
+        nm := GetDesktopNameRaw(di)
         if (nm = tag)
+            return di
+        v := IniLookup("ClaudeTags", nm)
+        for tg in StrSplit(v, [",", ";"], " `t")                ; ein Desktop kann mehrere Kuerzel tragen
+            if (tg != "" && tg = tag)
+                return di
+    }
+    Loop GetDesktopCount() {
+        nm := GetDesktopNameRaw(A_Index - 1)
+        if (IniLookup("ClaudeTags", nm) = "" && ClaudeTag(nm) = tag)
             return A_Index - 1
-        for tg in ClaudeTagList(nm)                             ; ein Desktop kann mehrere Kuerzel tragen
-            if (tg = tag)
-                return A_Index - 1
     }
     return -1
 }
@@ -8502,9 +8570,16 @@ ClaudeSendTo(num, *) {
     if (num = cur)
         return ClaudeGather(num)
     tags := ClaudeTagList(GetDesktopNameRaw(num)), tag := tags[1], moved := 0
-    for h in ClaudeDeskChats(cur)
-        if (ClaudeTitleHasTag(WinTitleSafe(h), tags))
+    wins := ClaudeDeskChats(cur, &panes)
+    for p in panes                                  ; Artefakt-Fenster ziehen mit (Henning 11.12.)
+        wins.Push(p)
+    for h in wins {
+        ti := WinTitleSafe(h)
+        hit := ClaudeIsArt(ti) ? ((at := ClaudeArtTag(h)) != "" && ClaudeTitleHasTag("[" at "]", tags))
+            : ClaudeTitleHasTag(ti, tags)
+        if (hit)
             VD("MoveWindowToDesktopNumber", "Ptr", h, "Int", num), moved++
+    }
     if (!moved)
         return ToastShow(num, T("claude.none", tag), 0xE8A9)
     chats := ClaudeDeskChats(num, &panes, &mains)
@@ -8517,8 +8592,20 @@ ClaudeSendTo(num, *) {
 ; werden nicht angefasst.
 ClaudeDistribute(*) {
     cur := GetCurrentDesktop(), targets := Map(), moved := 0, home := HomeDeskNum()
-    for h in ClaudeDeskChats(cur) {
-        tag := RegExMatch(WinTitleSafe(h), "\[([^\]]+)\]", &m) ? m[1] : ""
+    wins := ClaudeDeskChats(cur, &panes)
+    for p in panes                                  ; Artefakt-Fenster ziehen mit ihrem Projekt um
+        if (ClaudeIsArt(WinTitleSafe(p)))
+            wins.Push(p)
+    for h in wins {
+        ti := WinTitleSafe(h)
+        if (ClaudeIsArt(ti)) {                      ; Kuerzel aus dem Artefakt bzw. seinem Chat
+            if ((tag := ClaudeArtTag(h)) = "" || (d := ClaudeDeskFor(tag)) < 0 || d = cur)
+                continue                            ; unbekannt: bleibt, wo es ist
+            VD("MoveWindowToDesktopNumber", "Ptr", h, "Int", d), moved++
+            targets[d] := tag
+            continue
+        }
+        tag := RegExMatch(ti, "\[([^\]]+)\]", &m) ? m[1] : ""
         d := (tag != "") ? ClaudeDeskFor(tag) : -1
         if (d < 0)                                  ; kein passender Desktop: auf den Standard-Desktop
             d := home, tag := (home >= 0) ? ClaudeTag(GetDesktopNameRaw(home), home) : ""
@@ -9413,12 +9500,15 @@ LVColOrder(lv, order) {
 ; naechste Durchlauf es wieder.
 ; ---------------------------------------------------------------------------------------------
 ClaudePaneIconTick() {
-    static done := Map()
+    global gPaneKind
     if (!CONF["ClaudeCode"] || !CONF["ClaudePaneIcons"] || ExplorerQuiet())
         return
-    for h, v in done.Clone()
+    if (!IsSet(gPaneKind) || !IsObject(gPaneKind))
+        gPaneKind := PaneKindLoad()
+    changed := false
+    for h, v in gPaneKind.Clone()
         if (!DllCall("IsWindow", "Ptr", h))
-            done.Delete(h)
+            gPaneKind.Delete(h), changed := true
     dhw := A_DetectHiddenWindows
     DetectHiddenWindows(true)
     try for h in WinGetList("ahk_exe claude.exe") {
@@ -9428,19 +9518,66 @@ ClaudePaneIconTick() {
             if (DllCall("IsHungAppWindow", "Ptr", h))
                 continue
             kind := ClaudeWinKind(h)
+            ; Browser und Dokumente erkennt DeskTabs nur, wenn sie sichtbar sind: frueher Erkanntes gilt weiter,
+            ; auch nach einem Neustart von DeskTabs (sonst blieb ihr Symbol schwarz, Henning 16.12.)
+            if (kind = "" && gPaneKind.Has(h))
+                kind := gPaneKind[h]
             if (kind = "")
                 continue
+            if (!gPaneKind.Has(h) || gPaneKind[h] != kind)
+                gPaneKind[h] := kind, changed := true
             ico := ClaudeKindIcons(kind, ClaudeInstance(h) = "")
+            if (!ico.small || !ico.big)
+                continue
             cur := 0                                            ; schon unser Symbol? Dann nichts tun
             DllCall("SendMessageTimeoutW", "Ptr", h, "UInt", 0x7F, "Ptr", 1, "Ptr", 0, "UInt", 0x2, "UInt", 50, "Ptr*", &cur)
             if (cur = ico.big)
                 continue
             DllCall("SendMessageTimeoutW", "Ptr", h, "UInt", 0x80, "Ptr", 0, "Ptr", ico.small, "UInt", 0x2, "UInt", 100, "Ptr", 0)
             DllCall("SendMessageTimeoutW", "Ptr", h, "UInt", 0x80, "Ptr", 1, "Ptr", ico.big, "UInt", 0x2, "UInt", 100, "Ptr", 0)
-            done[h] := kind
         }
     }
     DetectHiddenWindows(dhw)
+    if (changed)
+        PaneKindSave()
+}
+; Erkannte Nebenfenster (Fenster und Prozess), damit ein Neustart von DeskTabs sie wiederfindet
+PaneKindFile() => EnvGet("LOCALAPPDATA") "\DeskTabs\claude-panes.txt"
+PaneKindLoad() {
+    out := Map(), txt := "", dhw := A_DetectHiddenWindows
+    try txt := FileRead(PaneKindFile(), "UTF-8")
+    DetectHiddenWindows(true)
+    for line in StrSplit(txt, "`n", "`r") {
+        f := StrSplit(line, "|")
+        if (f.Length < 3 || !IsInteger(f[1]))
+            continue
+        try if (WinGetPID("ahk_id " Integer(f[1])) = Integer(f[2]) && InStr(WinGetProcessName("ahk_id " Integer(f[1])), "claude"))
+            out[Integer(f[1])] := f[3]
+    }
+    DetectHiddenWindows(dhw)
+    return out
+}
+PaneKindSave() {
+    global gPaneKind
+    txt := "", dhw := A_DetectHiddenWindows
+    DetectHiddenWindows(true)
+    for h, kind in gPaneKind
+        try txt .= h "|" WinGetPID("ahk_id " h) "|" kind "`n"
+    DetectHiddenWindows(dhw)
+    try {
+        DirCreate(EnvGet("LOCALAPPDATA") "\DeskTabs")
+        fo := FileOpen(PaneKindFile(), "w", "UTF-8"), fo.Write(txt), fo.Close()
+    }
+}
+; Beim Beenden das App-Symbol zurueckgeben: unsere Symbole verschwinden mit dem Prozess, die Taskleiste
+; zeigte sonst ein schwarzes Quadrat, bis DeskTabs wieder laeuft
+PaneIconsReset() {
+    global gPaneKind
+    if (!IsSet(gPaneKind) || !IsObject(gPaneKind))
+        return
+    for h, kind in gPaneKind
+        for which in [0, 1]
+            DllCall("SendMessageTimeoutW", "Ptr", h, "UInt", 0x80, "Ptr", which, "Ptr", 0, "UInt", 0x2, "UInt", 100, "Ptr", 0)
 }
 ; Art eines Claude-Fensters: "art" Artefakte, "doc" ausgedocktes Dokument, "web" Browser, sonst ""
 ClaudeWinKind(h) {
@@ -9448,6 +9585,8 @@ ClaudeWinKind(h) {
     try ti := WinGetTitle("ahk_id " h)
     if (ti == "Artefakte" || ti == "Artifacts")
         return "art"
+    if (ti == "Browser")
+        return "web"
     if (ti = "" || ti == "Claude" || InStr(ti, "["))
         return ""
     if (!ClaudePaneWin(h))                                      ; erkennbar am Knopf "Im Sitzungsfenster oeffnen"
@@ -9462,9 +9601,14 @@ ClaudeKindIcons(kind, instA) {
         return cache[key]
     emo := kind = "art" ? "🧩" : kind = "doc" ? "📄" : "🌐"
     bg := instA ? 0xD97757 : 0x3B7DD8
-    return cache[key] := {small: BadgeIcon(emo, bg, SysGet(49)), big: BadgeIcon(emo, bg, Max(32, SysGet(11)))}
+    pair := {small: BadgeIcon(emo, bg, SysGet(49)), big: BadgeIcon(emo, bg, Max(32, SysGet(11)))}
+    if (pair.small && pair.big)
+        cache[key] := pair
+    return pair
 }
 ; Farbiges Plaettchen mit Emoji als HICON (Direct2D und DirectWrite, Farbschrift)
+; Zeichenbefehle ohne Rueckgabewert (SetDpi, BeginDraw, Clear, Fill..., DrawText) brauchen bei ComCall den
+; Rueckgabetyp "Int": sonst prueft AutoHotkey einen Zufallswert als HRESULT und bricht manchmal ab.
 BadgeIcon(emo, bg, sz) {
     static d2 := 0, dw := 0, rt := 0, fmts := Map(), warm := false
     if (!warm) {                                                ; das allererste Bild bleibt leer: einmal wegwerfen
@@ -9475,7 +9619,7 @@ BadgeIcon(emo, bg, sz) {
     bi := Buffer(40, 0)
     NumPut("UInt", 40, bi, 0), NumPut("Int", sz, bi, 4), NumPut("Int", -sz, bi, 8)
     NumPut("UShort", 1, bi, 12), NumPut("UShort", 32, bi, 14)
-    bits := 0
+    bits := 0, drawn := false
     hbm := DllCall("CreateDIBSection", "Ptr", hdc, "Ptr", bi, "UInt", 0, "Ptr*", &bits, "Ptr", 0, "UInt", 0, "Ptr")
     old := DllCall("SelectObject", "Ptr", hdc, "Ptr", hbm, "Ptr")
     try {
@@ -9490,7 +9634,7 @@ BadgeIcon(emo, bg, sz) {
             pr := Buffer(28, 0)
             NumPut("UInt", 87, pr, 4), NumPut("UInt", 1, pr, 8)  ; B8G8R8A8, vormultipliziertes Alpha
             ComCall(16, d2, "Ptr", pr, "Ptr*", &rt)              ; CreateDCRenderTarget
-            ComCall(51, rt, "Float", 96.0, "Float", 96.0)        ; SetDpi: 1 DIP = 1 Pixel
+            ComCall(51, rt, "Float", 96.0, "Float", 96.0, "Int")        ; SetDpi: 1 DIP = 1 Pixel
         }
         if (!fmts.Has(sz)) {
             fmt := 0
@@ -9508,20 +9652,26 @@ BadgeIcon(emo, bg, sz) {
             ComCall(8, rt, "Ptr", col, "Ptr", 0, "Ptr*", &br)                                   ; Flaeche
             NumPut("Float", 1.0, "Float", 1.0, "Float", 1.0, "Float", 1.0, col)
             ComCall(8, rt, "Ptr", col, "Ptr", 0, "Ptr*", &wb)                                   ; fuer DrawText
-            ComCall(48, rt)                                                                     ; BeginDraw
-            ComCall(47, rt, "Ptr", Buffer(16, 0))                                               ; Clear: durchsichtig
+            ComCall(48, rt, "Int")                                                                     ; BeginDraw
+            ComCall(47, rt, "Ptr", Buffer(16, 0), "Int")                                               ; Clear: durchsichtig
             rr := Buffer(24, 0), m := sz * 0.04
             NumPut("Float", m, "Float", m, "Float", sz - m, "Float", sz - m, "Float", sz * 0.22, "Float", sz * 0.22, rr)
-            ComCall(19, rt, "Ptr", rr, "Ptr", br)                                               ; FillRoundedRectangle
+            ComCall(19, rt, "Ptr", rr, "Ptr", br, "Int")                                               ; FillRoundedRectangle
             lr := Buffer(16, 0), NumPut("Float", sz, lr, 8), NumPut("Float", sz, lr, 12)
             ComCall(27, rt, "Str", emo, "UInt", StrLen(emo), "Ptr", fmts[sz], "Ptr", lr, "Ptr", wb
-                , "Int", 4, "Int", 0)                                                           ; DrawText, Farbschrift
+                , "Int", 4, "Int", 0, "Int")                                                           ; DrawText, Farbschrift
             ComCall(49, rt, "Ptr", 0, "Ptr", 0)                                                 ; EndDraw
             ObjRelease(br), ObjRelease(wb)
         }
-    }
+        drawn := true
+    } catch as e
+        try FileAppend(Format("[{1}] Taskleisten-Symbol: {2} (Zeile {3})`n", A_Now, e.Message, e.Line), A_ScriptDir "\_error.log")
     DllCall("SelectObject", "Ptr", hdc, "Ptr", old)
     DllCall("DeleteDC", "Ptr", hdc)
+    if (!drawn) {                                               ; nie ein leeres Symbol setzen: die Taskleiste
+        DllCall("DeleteObject", "Ptr", hbm)                     ; zeichnet es als schwarzes Quadrat (16.12.)
+        return 0
+    }
     mask := DllCall("CreateBitmap", "Int", sz, "Int", sz, "UInt", 1, "UInt", 1, "Ptr", 0, "Ptr")
     ii := Buffer(32, 0)
     NumPut("Int", 1, ii, 0), NumPut("Ptr", mask, ii, 16), NumPut("Ptr", hbm, ii, 24)
@@ -9922,7 +10072,7 @@ ChatEmojiIcon(emo) {
                 pr := Buffer(28, 0)
                 NumPut("UInt", 87, pr, 4), NumPut("UInt", 1, pr, 8)     ; B8G8R8A8, vormultipliziertes Alpha
                 ComCall(16, d2, "Ptr", pr, "Ptr*", &rt)                                         ; CreateDCRenderTarget
-                ComCall(51, rt, "Float", 96.0, "Float", 96.0)                                   ; SetDpi: 1 DIP = 1 Pixel
+                ComCall(51, rt, "Float", 96.0, "Float", 96.0, "Int")                                   ; SetDpi: 1 DIP = 1 Pixel
             }
             Loop (first ? 2 : 1) {
             rc := Buffer(16, 0), NumPut("Int", sz, rc, 8), NumPut("Int", sz, rc, 12)
@@ -9930,11 +10080,11 @@ ChatEmojiIcon(emo) {
             col := Buffer(16, 0), NumPut("Float", 1.0, col, 12)                                 ; Schwarz
             br := 0
             ComCall(8, rt, "Ptr", col, "Ptr", 0, "Ptr*", &br)                                   ; CreateSolidColorBrush
-            ComCall(48, rt)                                                                     ; BeginDraw
-            ComCall(47, rt, "Ptr", Buffer(16, 0))                                               ; Clear: durchsichtig
+            ComCall(48, rt, "Int")                                                                     ; BeginDraw
+            ComCall(47, rt, "Ptr", Buffer(16, 0), "Int")                                               ; Clear: durchsichtig
             lr := Buffer(16, 0), NumPut("Float", sz, lr, 8), NumPut("Float", sz, lr, 12)
             ComCall(27, rt, "Str", emo, "UInt", StrLen(emo), "Ptr", fmt, "Ptr", lr, "Ptr", br
-                , "Int", 4, "Int", 0)                                                           ; DrawText, Farbschrift
+                , "Int", 4, "Int", 0, "Int")                                                           ; DrawText, Farbschrift
             ComCall(49, rt, "Ptr", 0, "Ptr", 0)                                                 ; EndDraw
             ObjRelease(br)
             }
@@ -12106,6 +12256,7 @@ IniDel(sec, key) {
 
 OnExitCleanup(*) {
     global VDA, gWinEventHook, gWinEventCb, gDragHook, gDragCb, gGap
+    try PaneIconsReset()
     if (IsObject(gGap))
         GapEnd(, false)                         ; laufende Luecke (Sperre, Pause ...) schreiben
     else
