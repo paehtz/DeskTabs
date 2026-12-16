@@ -8665,8 +8665,9 @@ ClaudeGather(num, *) {
 ; Claude-Chats eines Projekts nach der Nummer im Titel ("[Kuerzel] 3. ...") ueber die
 ; Bildschirme verteilen: erst der Hauptbildschirm, dann die rechts daneben, dann die links
 ; daneben (Bildschirme ueber oder unter dem Hauptbildschirm bleiben frei). Je Bildschirm so
-; viele Spalten, wie TileMinW() erlaubt; reicht der Platz nicht, kommen zweite Reihen dazu,
-; wieder zuerst auf dem Hauptbildschirm. Rueckgabe: Bericht fuer die Schnittstelle
+; viele Spalten, wie TileMinW() erlaubt. Sind zwei Bildschirme voll, zaehlt statt der Nummer die letzte
+; Aktivitaet: die aktiven Chats auf den Hauptbildschirm, gestapelt wird seitlich mit den aeltesten
+; (SpreadSlots, SpreadByActivity). Rueckgabe: Bericht fuer die Schnittstelle
 ClaudeSpread(num, *) {
     desk := GetDesktopNameRaw(num), tag := ClaudeTag(desk, num)
     ; Ist beim Ausloesen ein Claude-Hauptfenster vorne (Henning 28.11., Projekt im Hauptfenster von B):
@@ -8858,40 +8859,17 @@ SpreadWins(wins, &mc := 0, tag := "", panes := 0, num := -1, keep := 0) {
                 mons := side
         }
         rem := items.Length - solo.Length
-        ; Passen nicht alle in eine Reihe, erst die engere Spaltenbreite nehmen (seitlich 4 statt 3
-        ; Spalten), bevor Fenster uebereinander kommen (Henning 02.12.: Hauptbildschirm stapelte,
-        ; waehrend links und rechts noch je eine Spalte frei war)
-        tot := 0
-        for mo in mons
-            tot += mo.cap
-        if (rem > tot)
-            for mo in mons
-                mo.cap := Max(mo.cap, mo.capS)
-        for mo in mons                                          ; erste Reihe: Bildschirm fuer Bildschirm
-            mo.n := Min(rem, mo.cap), rem -= mo.n
-        while (rem > 0)                                         ; weitere Reihen, wieder ab Hauptbildschirm
-            for mo in mons {
-                add := Min(rem, mo.cap), mo.n += add, rem -= add
-                if (rem <= 0)
-                    break
-            }
-        idx := 1
-        for mo in mons {
-            if (!mo.n)
-                continue
-            mc++
-            c := Min(mo.n, mo.cap), base := mo.n // c, ext := Mod(mo.n, c)
-            Loop c {                                            ; Stapel von rechts her
-                ci := A_Index, nr := base + (ci > c - ext ? 1 : 0)
-                x0 := mo.l + Round((mo.r - mo.l) * (ci - 1) / c), x1 := mo.l + Round((mo.r - mo.l) * ci / c)
-                if (mo.n = 1)
-                    SingleSlot(mo.l, mo.r, mo.cap, &x0, &x1)
-                Loop nr {
-                    y0 := mo.t + Round((mo.b - mo.t) * (A_Index - 1) / nr), y1 := mo.t + Round((mo.b - mo.t) * A_Index / nr)
-                    PlaceFrame(items[idx].h, x0, y0, x1, y1), idx++
-                }
-            }
+        plan := SpreadSlots(rem, mons)
+        if (plan.busy) {                                        ; voll: nach letzter Aktivitaet statt nach Nummer
+            first := []
+            Loop rem
+                first.Push(items[A_Index])
+            for k, it in SpreadByActivity(first)
+                items[k] := it
         }
+        for k, r in plan.slots
+            PlaceFrame(items[k].h, r[1], r[2], r[3], r[4])
+        mc += plan.mc
     }
     DllCall("SetThreadDpiAwarenessContext", "Ptr", old, "Ptr")
     out := []
@@ -8901,6 +8879,86 @@ SpreadWins(wins, &mc := 0, tag := "", panes := 0, num := -1, keep := 0) {
 }
 ; Bildschirme fuer SpreadWins: Hauptbildschirm, dann rechts daneben (von innen nach aussen),
 ; dann links daneben; je {l, t, r, b} (Arbeitsbereich) und cap (Spalten)
+; Plaetze fuer n Chats, der wichtigste zuerst: {slots: [[x0, y0, x1, y1], ...], busy, mc}.
+; Solange nicht zwei Bildschirme voll sind, wie gehabt: Hauptbildschirm, rechts, links, je von links nach
+; rechts (Chats nach Nummer). Sonst busy (Henning 16.12.), der Aufrufer sortiert dann nach Aktivitaet:
+; erst der Hauptbildschirm, dann die seitlichen von innen nach aussen. Passt nicht alles in eine Reihe,
+; stapeln die seitlichen Bildschirme, aussen beginnend; der Hauptbildschirm bleibt in voller Hoehe, bis
+; seitlich ueberall zwei uebereinander liegen. Volle Hoehe bekommen die vorderen Chats, Stapel die letzten.
+SpreadSlots(n, mons) {
+    tot := 0, two := 0
+    for mo in mons {
+        tot += mo.cap
+        if (A_Index <= 2)
+            two += mo.cap
+    }
+    busy := (mons.Length > 1 && n >= two) || n > tot
+    if (n > tot) {                                              ; erst die engere Spaltenbreite (seitlich 4 statt 3)
+        tot := 0
+        for mo in mons
+            mo.cap := Max(mo.cap, mo.capS), tot += mo.cap
+    }
+    cols := [], rem := Min(n, tot), mc := 0
+    for mo in mons {
+        c := Min(rem, mo.cap), rem -= c
+        if (!c)
+            continue
+        mc++
+        Loop c {
+            ci := (busy && mo.left) ? c - A_Index + 1 : A_Index ; linker Bildschirm: innen ist rechts
+            x0 := mo.l + Round((mo.r - mo.l) * (ci - 1) / c), x1 := mo.l + Round((mo.r - mo.l) * ci / c)
+            if (c = 1 && n <= tot)
+                SingleSlot(mo.l, mo.r, mo.cap, &x0, &x1)
+            cols.Push({x0: x0, x1: x1, t: mo.t, b: mo.b, prim: mo.prim, rows: 1})
+        }
+    }
+    extra := n - cols.Length, sideCols := [], mainCols := []
+    Loop cols.Length {                                          ; von aussen nach innen
+        co := cols[cols.Length - A_Index + 1]
+        (co.prim ? mainCols : sideCols).Push(co)
+    }
+    while (extra > 0 && cols.Length)
+        for grp in [sideCols, mainCols]
+            for co in grp
+                if (extra > 0)
+                    co.rows++, extra--
+    out := [], top := 1
+    for co in cols
+        top := Max(top, co.rows)
+    Loop top {                                                  ; volle Hoehe zuerst, dann die Stapel
+        nr := A_Index
+        for co in cols
+            if (co.rows = nr)
+                Loop nr
+                    out.Push([co.x0, co.t + Round((co.b - co.t) * (A_Index - 1) / nr), co.x1, co.t + Round((co.b - co.t) * A_Index / nr)])
+    }
+    return {slots: out, busy: busy, mc: mc}
+}
+; Chats nach letzter Aktivitaet: laufende und auf eine Entscheidung wartende zuerst, dann die zuletzt
+; aktiven. Unbekannte (kein Eintrag in den Sitzungsdateien) ans Ende, untereinander in alter Reihenfolge.
+SpreadByActivity(items) {
+    recs := Map()
+    try for r in ChatList()
+        if (!recs.Has(r.inst "|" r.title))                      ; neueste zuerst: bei gleichem Titel gilt sie
+            recs[r.inst "|" r.title] := r
+    keys := ""
+    for k, it in items {
+        ts := 0, hot := 0
+        try {
+            key := ClaudeInstance(it.h) "|" WinTitleSafe(it.h)
+            if (recs.Has(key)) {
+                ts := recs[key].t, st := ChatState(recs[key].cli)
+                hot := (st = "r" || st = "w") ? 1 : 0
+            }
+        }
+        keys .= hot Format("{:016}", ts) Format("{:04}", 9999 - k) "`t" k "`n"
+    }
+    out := []
+    for line in StrSplit(Sort(RTrim(keys, "`n"), "R"), "`n")
+        if (line != "")
+            out.Push(items[Integer(StrSplit(line, "`t")[2])])
+    return out
+}
 ; Ist mo einer der ersten n seitlichen Bildschirme (die an Chats mit Seitenbrowser gehen)?
 SpreadIsSide(mo, sides, n) {
     Loop Min(n, sides.Length)
@@ -8916,7 +8974,7 @@ SpreadMonitors() {
         dpi := 96, dpy := 96
         try DllCall("shcore\GetDpiForMonitor", "Ptr", hm, "Int", 0, "UInt*", &dpi, "UInt*", &dpy)
         all.Push({hm: hm, l: wl, t: wt, r: wr, b: wb, cap: Max(1, Floor((wr - wl) * 96 / dpi / TileMinW()))
-            , capS: Max(1, Floor((wr - wl) * 96 / dpi / TileMinW(true))), n: 0, prim: A_Index = MonitorGetPrimary()})
+            , capS: Max(1, Floor((wr - wl) * 96 / dpi / TileMinW(true))), n: 0, left: false, prim: A_Index = MonitorGetPrimary()})
     }
     p := 0
     for mo in all
@@ -8936,7 +8994,7 @@ SpreadMonitors() {
     for mo in right
         out.Push(mo)
     for mo in left
-        out.Push(mo)
+        mo.left := true, out.Push(mo)
     return out
 }
 SortBy(arr, cmp) {
