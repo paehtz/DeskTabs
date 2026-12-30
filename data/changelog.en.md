@@ -1,6 +1,14 @@
 # DeskTabs: what's new
 <!-- One section "## x.y.z" per version with short points "- ...". Each point says what users can now do or what works better, and where to find it; the key phrase at the start in **bold**. DeskTabs shows the sections after an update (newest first, all skipped versions). -->
 
+## 1.1.27
+- **Find the Claude windows on this desktop:** Ctrl + Alt + Numpad 0 now opens the search window on the new *Claude on this desktop* tab. It lists all Claude windows on the current desktop and the screen each one is on. If your chats start with numbers, just type the number and press Enter; clicking a row works too. All chats are still on the *Claude chats* tab.
+- **Chats go to the right desktop:** When sending chats off to their desktops, some could end up on the wrong one. Fixed.
+- **Active chats in the centre:** When spreading fills several screens, chats that are running, waiting for you or recently used go to the main screen. The chats that have rested longest are stacked first, on the side screens.
+- **A fixed place for chat 0:** A chat numbered 0 after its tag, for example “[Acme] 0. Overview”, always goes to the far left of the main screen when spreading. If the Claude main window is there, it goes to the first screen next to it.
+- **Artifacts move along:** Undocked artifacts now move to their project's desktop when you send off, send or fetch chats. They only get a screen of their own if the chats still fit side by side.
+- **Their own taskbar icons:** Undocked artifacts, browsers and documents of the Claude app now have their own icon, so you can tell them from chats in the taskbar.
+
 ## 1.1.26
 - **Find windows and Claude chats:** Ctrl + Alt + Numpad Plus opens a search window with every open window on every desktop, with program icon, program and desktop. Type to filter; click the arrow ➜ or press Enter to go to the window, Ctrl + Enter brings it to the current desktop. A frame then blinks briefly around the window and its taskbar button, so you see at once which screen it is on. Also under *More settings* › *Find window*.
 - **Find and open Claude chats:** With Claude app features on, Ctrl + Alt + Numpad 0 opens the same window on the *Claude chats* tab: all chats, most recently used first, with a colour icon, status dot, sidebar folder and the desktop where a chat is open. Filter by folder, by open chats or by chats waiting for you; click a column header to sort. Enter opens the chat, Ctrl + Enter as its own window without pushing another chat out of the main window. If a chat is already open, DeskTabs goes there. The bottom line shows a summary of its last step. The window remembers its size and position.

@@ -4,7 +4,7 @@
 ;@Ahk2Exe-SetName DeskTabs
 ;@Ahk2Exe-SetDescription DeskTabs - clickable taskbar buttons for Windows 11 virtual desktops
 ;@Ahk2Exe-SetCopyright Henning Pähtz (GPL-3.0-or-later)
-;@Ahk2Exe-SetVersion 1.1.26.0
+;@Ahk2Exe-SetVersion 1.1.27.0
 ; ============================================================================
 ;  DeskTabs  —  klickbare Buttons fuer virtuelle Desktops (Win 11)
 ;  Von Henning Pähtz (paehtz.de), baut auf Ciantic/VirtualDesktopAccessor.dll
@@ -22,7 +22,7 @@
 
 ; ------------------------------ Programm ------------------------------------
 ; Versionsnummer: bei jedem Release zusammen mit ;@Ahk2Exe-SetVersion oben anheben.
-global APP_VERSION := "1.1.26"
+global APP_VERSION := "1.1.27"
 global APP_URL      := "https://github.com/paehtz/DeskTabs"
 global APP_DOCS_URL := Map("en", APP_URL "#readme", "de", APP_URL "/blob/main/README.de.md")  ; spaeter: paehtz.de/desktabs
 global APP_CHANGELOG_URL := APP_URL "/releases"
@@ -1678,7 +1678,7 @@ global LANG_DE := Map(
     "prompt.sub.text", "Name des Unterprojekts (z. B. ein Kunde oder „Wartung“). Es wird gleich aktiv:",
     "sc.k.altclick", "{1} + Klick auf einen Tab",
     "sc.k.ctrlclick", "{1} + Klick auf einen Tab",
-    "sc.d.ctrlclick", "diesen Tab kompakt (nur Symbol) bzw. wieder normal anzeigen",
+    "sc.d.ctrlclick", "Darstellung dieses Tabs umschalten: nur Symbol, Kürzel (falls festgelegt), wieder normal",
     "sc.k.setclick", "Klick auf eine Anordnungs-Kachel",
     "sc.d.setclick", "ihre Fenster nach vorne holen (Rechtsklick: alle Möglichkeiten)",
     "sc.k.setshift", "{1} + Klick auf eine Kachel",
@@ -2095,7 +2095,7 @@ global LANG_EN := Map(
     "prompt.sub.text", "Name of the sub-project (a client, or “maintenance”). It becomes active right away:",
     "sc.k.altclick", "{1} + click a tab",
     "sc.k.ctrlclick", "{1} + click a tab",
-    "sc.d.ctrlclick", "show this tab compact (icon only) or normal again",
+    "sc.d.ctrlclick", "cycle this tab through: icon only, abbreviation (if set), back to normal",
     "sc.k.setclick", "Click a layout tile",
     "sc.d.setclick", "bring its windows to the front (right-click: all options)",
     "sc.k.setshift", "{1} + click a tile",
