@@ -9,7 +9,7 @@
 - **Kein versehentliches Neuladen der Claude-App:** F5 lädt in der Claude-App alle Fenster neu, und sie springen von ihren Desktops auf den Hauptbildschirm. DeskTabs fragt jetzt vorher nach. Abschaltbar unter *Weitere Einstellungen*.
 - **Logos auf dem aktiven Tab:** Logos mit Innenzeichnung oder eigener Kachel, die sich vom gefüllten aktiven Tab zu wenig abheben, stehen jetzt unverändert auf einem hellen Plättchen statt als einfarbige Fläche.
 - **Gleich breite Chats:** Ein im Verlauf eingebettetes Widget ließ DeskTabs einen Seitenbrowser vermuten, der Chat bekam dann beim Ordnen doppelte Breite. Behoben.
-- **Seltener Fehlalarme:** DeskTabs ist jetzt mit AutoHotkey 2.0.33 gebaut, das Virenscanner seltener fälschlich anmerken.
+- **Seltener Fehlalarme:** DeskTabs ist jetzt mit AutoHotkey 2.0.33 gebaut, das Virenscanner seltener fälschlich als verdächtig melden.
 
 ## 1.1.25
 - **Fensterbereiche per Tastatur und Ziehen:** Strg + Alt + Ziffernblock legt das aktive Fenster in einen Bereich seines Bildschirms, ein zweiter Druck auf dieselbe Taste schaltet zur nächsten Breite. Ziehst Du ein Fenster mit gedrückter Strg + Alt, zeigt DeskTabs den Zielbereich und legt es dort ab. Strg + Alt + Bild↓ minimiert, Strg + Alt + Bild↑ holt zurück. Die Bereiche je Taste stellst Du unter *Weitere Einstellungen* › *Fensterbereiche* ein: Stufen anklicken und ändern, zwischen Tasten verschieben, und die passenden Werte misst das Fenster selbst, wenn Du es oder ein anderes Fenster zurechtziehst (mit Strg in ganzen Prozent).

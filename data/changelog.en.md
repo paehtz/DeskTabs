@@ -4,7 +4,7 @@
 ## 1.1.26
 - **Find windows and Claude chats:** Ctrl + Alt + Numpad Plus opens a search window with every open window on every desktop, with program icon, program and desktop. Type to filter; click the arrow ➜ or press Enter to go to the window, Ctrl + Enter brings it to the current desktop. A frame then blinks briefly around the window and its taskbar button, so you see at once which screen it is on. Also under *More settings* › *Find window*.
 - **Find and open Claude chats:** With Claude app features on, Ctrl + Alt + Numpad 0 opens the same window on the *Claude chats* tab: all chats, most recently used first, with a colour icon, status dot, sidebar folder and the desktop where a chat is open. Filter by folder, by open chats or by chats waiting for you; click a column header to sort. Enter opens the chat, Ctrl + Enter as its own window without pushing another chat out of the main window. If a chat is already open, DeskTabs goes there. The bottom line shows a summary of its last step. The window remembers its size and position.
-- **Main window stays when spreading:** If a Claude main window is in front when you spread chats over the screens, it stays maximized on its screen and the chats go to the other screens.
+- **Main window stays when spreading:** If a Claude main window is in front when you spread chats over the screens, it stays maximised on its screen and the chats go to the other screens.
 - **More room when spreading:** If not all chats fit side by side, DeskTabs first uses one more, narrower column on the side screens before stacking windows.
 - **No accidental reload of the Claude app:** F5 reloads all windows of the Claude app, and they jump from their desktops to the main screen. DeskTabs now asks first. Can be turned off under *More settings*.
 - **Logos on the active tab:** Logos with inner detail or their own tile that stand out too little from the filled active tab now sit unchanged on a light plate instead of a single-colour shape.
@@ -12,7 +12,7 @@
 - **Fewer false alarms:** DeskTabs is now built with AutoHotkey 2.0.33, which virus scanners flag less often.
 
 ## 1.1.25
-- **Window zones by keyboard and dragging:** Ctrl + Alt + Numpad puts the active window into a zone of its screen, pressing the same key again steps to the next width. Drag a window with Ctrl + Alt held and DeskTabs shows the target zone and drops it there. Ctrl + Alt + PgDn minimizes, Ctrl + Alt + PgUp brings it back. Set the zones per key under *More settings* › *Window zones*: click and edit steps, drag them between keys, and the window measures the values for you when you size it or another window (whole percent with Ctrl).
+- **Window zones by keyboard and dragging:** Ctrl + Alt + Numpad puts the active window into a zone of its screen, pressing the same key again steps to the next width. Drag a window with Ctrl + Alt held and DeskTabs shows the target zone and drops it there. Ctrl + Alt + PgDn minimises, Ctrl + Alt + PgUp brings it back. Set the zones per key under *More settings* › *Window zones*: click and edit steps, drag them between keys, and the window measures the values for you when you size it or another window (whole percent with Ctrl).
 - **Survives Explorer restarts:** if Windows Explorer restarted (crash, Task Manager, some updates), DeskTabs froze and stopped responding, shortcuts included. Now the bar simply keeps running.
 - **Windows land cleanly on their desktop:** if a program spreads its windows across desktops on start (such as Chrome restoring a session), some stayed visible on the current desktop. DeskTabs now puts them in place right away.
 - **Open questions in orange:** if a Claude reply just ends with a question, without a dialog to click, the tab shows an orange instead of a red dot. Red stays for real dialogs such as permission prompts and choices. Scheduled task runs and archived chats no longer show a dot.
@@ -21,7 +21,7 @@
 
 ## 1.1.24
 - **Bar at the Start button:** drag the bar along the taskbar to the right up to the Windows icon and it snaps in to the left of it, with a divider. It follows when programs come and go on the taskbar and never slides over the icons; when space gets tight, the tabs get more compact. Drag it away to free it again. Also under *More settings* › *Dock left of the Start button*.
-- **Claude main windows on the default desktop:** when arranging and spreading there, the main windows of all Claude instances go maximized to the main screen and the chats side by side to the screens next to it. Ctrl + Alt + click on the ≡ grip arranges the default desktop that way right after sending the chats off.
+- **Claude main windows on the default desktop:** when arranging and spreading there, the main windows of all Claude instances go maximised to the main screen and the chats side by side to the screens next to it. Ctrl + Alt + click on the ≡ grip arranges the default desktop that way right after sending the chats off.
 - **No more standstill from hanging programs:** if a program stopped responding (most recently WhatsApp), DeskTabs could hang with it when switching desktops, shortcuts included. DeskTabs now leaves hanging windows alone.
 - **No error window from the status plugin:** with very long Claude replies, the status plugin for Claude Code showed an error window. Fixed.
 - **Moved chats disappear reliably:** if a chat sent to its desktop still showed here, DeskTabs now clears it away itself.
@@ -46,7 +46,7 @@
 
 ## 1.1.22
 - **Claude chats with the side browser:** a Claude chat with its side browser open gets twice the width when arranging (Alt + click on the Claude tile); alone on a side screen the full width, next to a second chat two thirds.
-- **Context menus stay on top:** the colored line above the taskbar and the bar covered open context menus, for instance from the notification area. Menus of all programs now stay above them.
+- **Context menus stay on top:** the coloured line above the taskbar and the bar covered open context menus, for instance from the notification area. Menus of all programs now stay above them.
 
 ## 1.1.21
 - **Claude Code features (optional):** if you use many chats of the Claude app, turn them on under *More settings*. A Claude tile on every desktop brings all Claude chats to the front with one click. Alt + click on it arranges the chats of each screen neatly side by side, in your order; a chat dragged below another shares its column. Right-click a tab › *Spread across screens* spreads all chats by their number across all screens. A Claude chat can trigger this itself via `DeskTabs.exe /cmd`.
