@@ -1777,6 +1777,12 @@ global LANG_DE := Map(
     "sw.title", "Suche",
     "sw.tab.win", "Fenster",
     "sw.tab.chat", "Claude-Chats",
+    "sw.tab.desk", "Claude auf diesem Desktop",
+    "dc.col.screen", "Bildschirm",
+    "dc.left", "Links", "dc.main", "Mitte", "dc.right", "Rechts", "dc.up", "Oben", "dc.down", "Unten",
+    "dc.min", "minimiert",
+    "dc.mainwin", "Claude (Hauptfenster)",
+    "dc.hint", "Nummer oder Text tippen, Enter oder Klick: Fenster zeigen     Klick auf Spaltenkopf: sortieren     Esc: schließen",
     "wf.col.title", "Fenster",
     "wf.col.prog", "Programm",
     "wf.col.desk", "Desktop",
@@ -2188,6 +2194,12 @@ global LANG_EN := Map(
     "sw.title", "Search",
     "sw.tab.win", "Windows",
     "sw.tab.chat", "Claude chats",
+    "sw.tab.desk", "Claude on this desktop",
+    "dc.col.screen", "Screen",
+    "dc.left", "Left", "dc.main", "Centre", "dc.right", "Right", "dc.up", "Above", "dc.down", "Below",
+    "dc.min", "minimized",
+    "dc.mainwin", "Claude (main window)",
+    "dc.hint", "Type a number or text, Enter or click: show the window     Click a column header: sort     Esc: close",
     "wf.col.title", "Window",
     "wf.col.prog", "Program",
     "wf.col.desk", "Desktop",
@@ -8788,7 +8800,7 @@ SpreadWins(wins, &mc := 0, tag := "", panes := 0, num := -1, keep := 0) {
                 if (A_Index > 1 && mo.l >= mons[1].l)
                     sides.Push(mo)
             for it in items
-                (solo.Length < sides.Length && ClaudeSidePane(it.h) ? solo : rest).Push(it)
+                (solo.Length < sides.Length && !ClaudeIsLead(WinTitleSafe(it.h)) && ClaudeSidePane(it.h) ? solo : rest).Push(it)
             ; Einen ganzen Bildschirm gibt es nur, solange die uebrigen Chats auf den uebrigen
             ; Bildschirmen nebeneinander passen (Henning 09.12.: Chat mit Artefakt bekam links
             ; einen Bildschirm, die anderen stapelten sich auf dem Hauptbildschirm)
@@ -8860,13 +8872,13 @@ SpreadWins(wins, &mc := 0, tag := "", panes := 0, num := -1, keep := 0) {
         }
         rem := items.Length - solo.Length
         plan := SpreadSlots(rem, mons)
-        if (plan.busy) {                                        ; voll: nach letzter Aktivitaet statt nach Nummer
-            first := []
-            Loop rem
-                first.Push(items[A_Index])
-            for k, it in SpreadByActivity(first)
-                items[k] := it
-        }
+        first := []
+        Loop rem
+            first.Push(items[A_Index])
+        if (plan.busy)                                          ; voll: nach letzter Aktivitaet statt nach Nummer
+            first := SpreadByActivity(first)
+        for k, it in SpreadLeadFirst(first)
+            items[k] := it
         for k, r in plan.slots
             PlaceFrame(items[k].h, r[1], r[2], r[3], r[4])
         mc += plan.mc
@@ -8934,6 +8946,18 @@ SpreadSlots(n, mons) {
     }
     return {slots: out, busy: busy, mc: mc}
 }
+; Chat 0 eines Projekts (Orchestrator) hat seinen festen Platz: immer zuerst, also ganz links auf dem
+; Hauptbildschirm, auch wenn er lange ruht (Henning 16.12.). Die uebrigen behalten ihre Reihenfolge.
+SpreadLeadFirst(items) {
+    lead := [], rest := []
+    for it in items
+        (ClaudeIsLead(WinTitleSafe(it.h)) ? lead : rest).Push(it)
+    for it in rest
+        lead.Push(it)
+    return lead
+}
+; "[Acme] 00. ...", "[Acme]B 0. ...", "[Acme] Relaunch 00. ..."
+ClaudeIsLead(ti) => RegExMatch(ti, "\]\s*(?:[^\s\d]+\s+)?0+\.(?!\d)") > 0
 ; Chats nach letzter Aktivitaet: laufende und auf eine Entscheidung wartende zuerst, dann die zuletzt
 ; aktiven. Unbekannte (kein Eintrag in den Sitzungsdateien) ans Ende, untereinander in alter Reihenfolge.
 SpreadByActivity(items) {
@@ -9132,7 +9156,7 @@ SearchWin(tab) {
     g := Gui("+AlwaysOnTop -MinimizeBox +Resize +MinSize600x380", T("sw.title"))
     g.SetFont("s10", "Segoe UI")
     g.MarginX := 12, g.MarginY := 10
-    tabs := g.Add("Tab3", "w870 h600", [T("sw.tab.win"), T("sw.tab.chat")])
+    tabs := g.Add("Tab3", "w870 h600", [T("sw.tab.win"), T("sw.tab.chat"), T("sw.tab.desk")])
     tabs.UseTab()
     gSW := {g: g, tabs: tabs, built: Map()}
     tabs.Value := tab
@@ -9148,8 +9172,8 @@ SearchWin(tab) {
         && DllCall("MonitorFromPoint", "Int64", ((Integer(m[2]) + 20) << 32) | ((Integer(m[1]) + Integer(m[3]) // 2) & 0xFFFFFFFF), "UInt", 0, "Ptr"))
         WinMove(Integer(m[1]), Integer(m[2]), Integer(m[3]), Integer(m[4]), g.Hwnd)    ; gemerkte Lage, wenn sichtbar
     g.Show()
-    try (tab = 1 ? gWF.ed : gCS.ed).Focus()
-    SetTimer(SearchBuildOther, -50)                             ; den anderen Reiter unsichtbar nachbauen
+    SearchFocus()
+    SetTimer(SearchBuildOther, -50)                             ; die anderen Reiter unsichtbar nachbauen
     static keysOn := false
     if (!keysOn) {
         keysOn := true
@@ -9171,15 +9195,34 @@ SearchWin(tab) {
         Hotkey("Down", (*) => ChatStarterStep(1))
         Hotkey("PgUp", (*) => ChatStarterStep(-10))
         Hotkey("PgDn", (*) => ChatStarterStep(10))
+        HotIf((*) => DeskClaudeActive())
+        for k in ["Enter", "NumpadEnter", "^Enter", "^NumpadEnter"]
+            Hotkey(k, (*) => DeskClaudeGo())
+        Hotkey("Up", (*) => DeskClaudeStep(-1))
+        Hotkey("Down", (*) => DeskClaudeStep(1))
+        Hotkey("PgUp", (*) => DeskClaudeStep(-10))
+        Hotkey("PgDn", (*) => DeskClaudeStep(10))
         HotIf()
         OnMessage(0x6, SearchActivate)                          ; WM_ACTIVATE: Klick daneben schliesst
     }
 }
 SearchBuildOther() {
     global gSW
+    Critical()                                                  ; nicht mittendrin schliessen (Fehler "control is destroyed")
     if (!IsSet(gSW) || !IsObject(gSW) || !gSW.g)
         return
-    SearchBuildTab(gSW.tabs.Value = 1 ? 2 : 1)
+    if (A_TimeIdlePhysical < 700)                               ; erst wenn niemand tippt: "11", Enter soll nicht stocken
+        return SetTimer(SearchBuildOther, -300)
+    for tab in [1, 3, 2]
+        if (!gSW.built.Has(tab)) {
+            SearchBuildTab(tab)
+            SetTimer(SearchBuildOther, -100)                    ; einer je Durchlauf
+            return
+        }
+}
+SearchFocus() {
+    global gSW, gWF, gCS, gDC
+    try (gSW.tabs.Value = 1 ? gWF : gSW.tabs.Value = 2 ? gCS : gDC).ed.Focus()
 }
 ; Reiter erst bei Bedarf aufbauen: der gewuenschte vor dem Zeigen, der andere danach unsichtbar
 ; (Henning 02.12.: leeres Fenster, das sich erst fuellt, sah schlecht aus)
@@ -9189,7 +9232,7 @@ SearchBuildTab(tab) {
         return
     gSW.built[tab] := true
     gSW.tabs.UseTab(tab)
-    (tab = 1) ? WinFinderBuild(gSW.g) : ChatStarterBuild(gSW.g)
+    (tab = 1) ? WinFinderBuild(gSW.g) : (tab = 2) ? ChatStarterBuild(gSW.g) : DeskClaudeBuild(gSW.g)
     gSW.tabs.UseTab()
     if (DllCall("IsWindowVisible", "Ptr", gSW.g.Hwnd)) {
         gSW.g.GetClientPos(, , &cw, &ch)
@@ -9200,9 +9243,8 @@ SearchTabChange() {
     global gSW, gWF, gCS
     if (!IsSet(gSW) || !IsObject(gSW) || !gSW.g)
         return
-    tab := gSW.tabs.Value
-    SearchBuildTab(tab)
-    try (tab = 1 ? gWF.ed : gCS.ed).Focus()
+    SearchBuildTab(gSW.tabs.Value)
+    SearchFocus()
 }
 SearchActivate(wp, lp, msg, hwnd) {
     global gSW
@@ -9210,10 +9252,11 @@ SearchActivate(wp, lp, msg, hwnd) {
         SetTimer(SearchClose, -1)
 }
 SearchClose(*) {
-    global gSW, gWF, gCS
+    global gSW, gWF, gCS, gDC
     if (!IsSet(gSW) || !IsObject(gSW) || !gSW.g)
         return
     g := gSW.g, gSW.g := 0
+    try gDC.g := 0
     try gWF.g := 0
     try gCS.g := 0
     try {                                                       ; Lage und Groesse fuer das naechste Mal
@@ -9234,6 +9277,8 @@ SearchLayout(g, mm, w, h) {
         WinFinderLayout(tx + tw - 12, ty + th - 10)
     if (gSW.built.Has(2))
         ChatStarterLayout(tx + tw - 12, ty + th - 10)
+    if (gSW.built.Has(3))
+        DeskClaudeLayout(tx + tw - 12, ty + th - 10)
 }
 WinFinderBuild(g) {
     global gWF
@@ -9737,6 +9782,192 @@ BadgeIcon(emo, bg, sz) {
     DllCall("DeleteObject", "Ptr", mask), DllCall("DeleteObject", "Ptr", hbm)
     return hic
 }
+; ---------------------------------------------------------------------------------------------
+; Dritter Reiter (Henning 16.12.): die Claude-Fenster dieses Desktops. Strg+Alt+Ziffernblock 0,
+; Nummer tippen ("11"), Enter: Das Suchfenster geht zu, und um das Fenster blinkt der Rahmen. Auch
+; ein einfacher Klick auf die Zeile genuegt, hier gibt es nichts auszuwaehlen.
+; ---------------------------------------------------------------------------------------------
+DeskClaudeList() {
+    out := [], cur := GetCurrentDesktop(), dhw := A_DetectHiddenWindows, recs := Map()
+    try for r in ChatList()
+        if (!recs.Has(r.inst "|" r.title))
+            recs[r.inst "|" r.title] := r
+    DetectHiddenWindows(true)
+    try for h in WinGetList("ahk_exe claude.exe") {
+        try {
+            if (!(WinGetStyle("ahk_id " h) & 0x10000000) || DllCall("GetWindow", "Ptr", h, "UInt", 4, "Ptr"))
+                continue
+            if (!PinState(h) && VD("GetWindowDesktopNumber", "Ptr", h, "Int") != cur)
+                continue
+            ti := WinGetTitle("ahk_id " h), inst := ClaudeInstance(h), path := ""
+            if (ti = "")
+                continue
+            try path := WinGetProcessPath("ahk_id " h)
+            r := {h: h, title: ti, inst: inst, path: path, ts: 0, st: "", num: ClaudeTitleNum(ti), scr: DeskClaudeScreen(h)}
+            if (recs.Has(inst "|" ti))
+                r.ts := recs[inst "|" ti].t, r.st := ChatState(recs[inst "|" ti].cli)
+            if (ti == "Claude")
+                r.title := T("dc.mainwin")
+            out.Push(r)
+        }
+    }
+    DetectHiddenWindows(dhw)
+    return out
+}
+; Chat-Nummer aus dem Titel: "[Acme] 05. ..." -> "5", "[Acme]B 1.2 ..." -> "1.2", "14b." -> "14b"
+ClaudeTitleNum(ti) => RegExMatch(ti, "\]\s*[A-Z]?\s*0*(\d+(?:\.\d+)*[a-zA-Z]?)\b", &m) ? StrLower(m[1]) : ""
+; Bildschirm eines Fensters vom Hauptbildschirm aus gesehen
+DeskClaudeScreen(h) {
+    if (DllCall("IsIconic", "Ptr", h))
+        return T("dc.min")
+    hm := DllCall("MonitorFromWindow", "Ptr", h, "UInt", 2, "Ptr")
+    hp := DllCall("MonitorFromPoint", "Int64", 0, "UInt", 1, "Ptr")                     ; Hauptbildschirm enthaelt 0,0
+    if (hm = hp)
+        return T("dc.main")
+    a := Buffer(40, 0), b := Buffer(40, 0), NumPut("UInt", 40, a), NumPut("UInt", 40, b)
+    DllCall("GetMonitorInfoW", "Ptr", hm, "Ptr", a), DllCall("GetMonitorInfoW", "Ptr", hp, "Ptr", b)
+    if (NumGet(a, 16, "Int") <= NumGet(b, 8, "Int"))
+        return T("dc.up")
+    if (NumGet(a, 8, "Int") >= NumGet(b, 16, "Int"))
+        return T("dc.down")
+    return NumGet(a, 4, "Int") < NumGet(b, 4, "Int") ? T("dc.left") : T("dc.right")
+}
+; 0 = passt nicht, 1 = Text passt, 2 = die getippte Nummer ist genau die Chat-Nummer
+DeskClaudeMatch(r, words) {
+    rank := 1
+    for w in words {
+        if (w = "")
+            continue
+        if (r.num != "" && RegExMatch(w, "i)^0*(\d+(?:\.\d+)*[a-z]?)\.?$", &m) && StrLower(m[1]) == r.num)
+            rank := 2
+        else if (!InStr(r.title, w) && !InStr(r.scr, w))
+            return 0
+    }
+    return rank
+}
+DeskClaudeBuild(g) {
+    global gDC
+    g.SetFont("s10 cDefault", "Segoe UI")
+    ed := g.Add("Edit", "Section w840")
+    lv := g.Add("ListView", "xs w840 r18 -Multi NoSort +0x40 +LV0x10000", [T("cs.col.title"), "", T("dc.col.screen"), T("cs.col.time"), ""])
+    g.SetFont("s9 c808080")
+    hn := g.Add("Text", "xs w840", T("dc.hint"))
+    gDC := {g: g, ed: ed, lv: lv, hn: hn, all: DeskClaudeList(), shown: [], sortCol: 1, sortDesc: false}
+    lv.SetImageList(ChatIconList(), 1)
+    lv.OnNotify(-12, DeskClaudeDraw)
+    LVColOrder(lv, [4, 1, 0, 2, 3])                             ; Sprungpfeil, Status-Punkt, dann der Titel
+    ed.OnEvent("Change", (*) => DeskClaudeFill())
+    lv.OnEvent("Click", (l, row) => row ? DeskClaudeGo(row) : 0)
+    lv.OnEvent("ColClick", DeskClaudeSort)
+    DeskClaudeFill()
+}
+DeskClaudeFill() {
+    global gDC
+    words := StrSplit(Trim(gDC.ed.Value), " ", " `t"), keys := "", sc := gDC.sortCol
+    for k, r in gDC.all {
+        rank := DeskClaudeMatch(r, words)
+        if (!rank)
+            continue
+        ts := Format("{:016}", r.ts)
+        if (sc = 1) {                                           ; Projekt, dann Nummer als Zahl ("2" vor "11")
+            nk := ""
+            for part in StrSplit(r.num, ".")
+                nk .= (RegExMatch(part, "^(\d+)(\w*)$", &m) ? Format("{:05}", Integer(m[1])) m[2] : part) "."
+            key := (RegExMatch(r.title, "\[([^\]]+)\]", &m) ? "0" m[1] : "1") "|" (nk = "" ? "~" : nk) "|" r.title
+        } else
+            key := sc = 2 ? (r.st = "w" ? 3 : r.st = "q" ? 2 : r.st = "r" ? 1 : 0) ts : sc = 3 ? r.scr "|" r.title : ts
+        keys .= rank "`t" key "`t" k "`n"
+    }
+    gDC.shown := [], lv := gDC.lv
+    lv.Opt("-Redraw"), lv.Delete()
+    for rank in ["2", "1"] {                                    ; genaue Nummer immer oben
+        part := ""
+        for line in StrSplit(keys, "`n")
+            if (SubStr(line, 1, 1) = rank)
+                part .= SubStr(line, 3) "`n"
+        for line in StrSplit(Sort(RTrim(part, "`n"), gDC.sortDesc ? "R" : ""), "`n") {
+            if (line = "")
+                continue
+            r := gDC.all[Integer(SubStr(line, InStr(line, "`t", , -1) + 1))]
+            gDC.shown.Push(r)
+            name := r.title
+            if (Ord(name) >= 0x2000 && (sp := InStr(name, " ")))
+                ico := ChatEmojiIcon(SubStr(name, 1, sp - 1)), name := LTrim(SubStr(name, sp + 1))
+            else
+                ico := WinFinderIconFor(r)
+            lv.Add((gDC.shown.Length = 1 ? "Select Focus " : "") "Icon" ico, name
+                , (r.st = "w" || r.st = "q" || r.st = "r") ? "●" : "", r.scr, ChatAgo(r.ts), "➜")
+        }
+    }
+    lv.Opt("+Redraw")
+}
+DeskClaudeSort(lv, col) {
+    global gDC
+    if (col = 5)
+        return
+    if (gDC.sortCol = col)
+        gDC.sortDesc := !gDC.sortDesc
+    else                                                        ; Status und Zuletzt: Groesstes zuerst
+        gDC.sortCol := col, gDC.sortDesc := (col = 2 || col = 4)
+    DeskClaudeFill()
+}
+DeskClaudeDraw(ctl, lp) {
+    global gDC
+    stage := NumGet(lp, 24, "UInt")
+    if (stage = 1 || stage = 0x10001)
+        return 0x20
+    if (stage = 0x30001) {
+        i := NumGet(lp, 56, "UPtr") + 1, sub := NumGet(lp, 88, "Int")
+        if (IsSet(gDC) && IsObject(gDC) && i <= gDC.shown.Length) {
+            r := gDC.shown[i]
+            NumPut("UInt", sub = 0 ? (r.inst = "" ? 0x3D62C8 : 0xC86A2C) : sub = 4 ? 0x1A7AFF
+                : sub = 1 ? (r.st = "w" ? 0x2B2BE0 : r.st = "q" ? 0x1E6AF0 : 0xA0A0A0) : 0x505050, lp, 80)
+        }
+    }
+    return 0
+}
+DeskClaudeActive() {
+    global gSW
+    return IsSet(gSW) && IsObject(gSW) && gSW.g && gSW.tabs.Value = 3 && gSW.built.Has(3) && WinActive("ahk_id " gSW.g.Hwnd)
+}
+DeskClaudeStep(d) {
+    global gDC
+    if (!(n := gDC.shown.Length))
+        return
+    row := gDC.lv.GetNext(0), row := Min(Max((row ? row : 1) + d, 1), n)
+    gDC.lv.Modify(0, "-Select"), gDC.lv.Modify(row, "Select Focus Vis")
+}
+DeskClaudeGo(row := 0) {
+    global gDC
+    if (!gDC.shown.Length)
+        return
+    if (!row)
+        row := gDC.lv.GetNext(0)
+    h := gDC.shown[row ? row : 1].h
+    SearchClose()
+    if (!DllCall("IsWindow", "Ptr", h))
+        return
+    if (DllCall("IsIconic", "Ptr", h))
+        DllCall("ShowWindow", "Ptr", h, "Int", 9)               ; SW_RESTORE
+    try WinActivate("ahk_id " h)
+    SetTimer(WinFinderFlash.Bind(h), -150)
+}
+DeskClaudeLayout(R, B) {
+    global gDC
+    if (!IsSet(gDC) || !IsObject(gDC) || !gDC.g)
+        return
+    gDC.ed.GetPos(&ex), iw := R - ex
+    gDC.ed.Move(, , iw)
+    gDC.lv.GetPos(, &ly), gDC.hn.GetPos(, , , &hh)
+    hy := B - hh
+    gDC.lv.Move(, , iw, Max(80, hy - 6 - ly)), gDC.hn.Move(, hy, iw)
+    rc := Buffer(16, 0)
+    DllCall("GetClientRect", "Ptr", gDC.lv.Hwnd, "Ptr", rc)
+    sc := A_ScreenDPI / 96, cw := NumGet(rc, 8, "Int")
+    wS := Round(26 * sc), wM := Round(110 * sc), wT := Round(110 * sc), wJ := Round(28 * sc)
+    gDC.lv.ModifyCol(1, Max(Round(150 * sc), cw - wS - wM - wT - wJ - 4))
+    gDC.lv.ModifyCol(2, wS), gDC.lv.ModifyCol(3, wM), gDC.lv.ModifyCol(4, wT), gDC.lv.ModifyCol(5, wJ " Center")
+}
 ApplyChatStarter() {
     st := (CONF["ChatStarter"] && CONF["ClaudeCode"]) ? "On" : "Off"
     try Hotkey("^!Numpad0", ChatStarter, st)
@@ -9817,7 +10048,7 @@ ChatAgo(ms) {
         return T("cs.yesterday") ", " FormatTime(lt, "HH:mm")
     return FormatTime(lt, "dd.MM.yy")
 }
-ChatStarter(*) => SearchWin(2)
+ChatStarter(*) => SearchWin(3)                                  ; zuerst die Claude-Fenster dieses Desktops, alle Chats per Reiter
 ChatStarterBuild(g) {
     global gCS
     all := ChatList(), folders := [], seenF := Map()
